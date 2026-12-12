@@ -4,8 +4,11 @@
 ![Architecture](https://img.shields.io/badge/Arch-Universal%20(Apple%20Silicon%20%2B%20Intel)-brightgreen)
 ![Tech](https://img.shields.io/badge/Built%20With-Swift%20%2B%20SpriteKit-orange?logo=swift)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
+[![GitHub Stars](https://img.shields.io/github/stars/Caleb-Freya/SnowTale?style=social)](https://github.com/Caleb-Freya/SnowTale/stargazers)
 
 为你的 Mac 桌面带来一场温暖、可交互的冬日飘雪与细雨小世界。
+
+> ⭐ 如果喜欢这个桌面小世界，欢迎顺手点亮右上角的 **Star** 给颗小星星呀～
 
 无需复杂配置——在所有应用窗口与程序坞（Dock）上方飘雪或下起细雨，看暖系绘本风小动物在桌面散步互动，听温柔细雨白噪音或圣诞八音盒。
 
@@ -106,3 +109,7 @@ cd SnowTale
 - 基于 [MIT License](LICENSE) 开源。
 - 原始桌面飘雪与物理框架源自 [zeyu-snowtale/SnowTale](https://github.com/zeyu-snowtale/SnowTale) 与 [yike-shi/WINTER_IS_COMING](https://github.com/yike-shi/WINTER_IS_COMING)。
 - 内置 5 首圣诞原声曲目由 **Kevin MacLeod** ([incompetech.com](https://incompetech.com/)) 创作，基于 **CC BY 4.0** 许可使用。
+
+---
+
+✨ 觉得好玩的话，别忘了在页面右上角点一颗免费的 **⭐ Star**，你的小星星就是继续更新的动力！
