@@ -5,73 +5,52 @@
 ![Tech](https://img.shields.io/badge/Built%20With-Swift%20%2B%20SpriteKit-orange?logo=swift)
 ![License](https://img.shields.io/badge/License-MIT-lightgrey)
 
-为你的 Mac 桌面带来一场温暖、可交互、全年无休的冬日圣诞大雪。
+为你的 Mac 桌面带来一场温暖、可交互的冬日飘雪与细雨小世界。
 
-无需复杂配置——雪花在所有应用与全屏窗口上方轻盈飘落、在窗口顶部与程序坞（Dock）上缓缓堆积；你可以用手滚雪球、堆雪人、抛甩可爱的圣诞桌面伙伴，看圣诞老人乘驯鹿雪橇飞过夜空撒下礼物，再看 4 款不同涂装的铲雪车驶过屏幕将积雪与悬崖边缘清理干净。
+无需复杂配置——在所有应用窗口与程序坞（Dock）上方飘雪或下起细雨，看暖系绘本风小动物在桌面散步互动，听温柔细雨白噪音或圣诞八音盒。
 
 ---
 
-## ⚠️ 测试说明
+## 🚀 一键部署（拉下仓库直接跑）
 
-本项目提供的安装包均在作者设备上测试：MacBook Air M5，macOS 26.5。其他机型 / 系统版本未经过测试，如遇 Bug，请下载源码自行修复，谢谢支持。
+适用系统：**macOS 13.0 (Ventura) 及以上**（原生支持 **Apple Silicon M 系列**与 **Intel Mac**）。
+
+首次编译如未安装 Apple 命令行工具，请先运行 `xcode-select --install`，然后执行：
+
+```sh
+git clone https://github.com/Caleb-Freya/SnowTale.git
+cd SnowTale
+./install.sh
+```
+
+执行完会自动编译通用版 `SnowTale.app` 到 `~/Applications` 并直接启动！
+
+> 仅想本地快速运行测试：
+> ```sh
+> ./build.sh
+> ```
+> 想打包成 DMG 安装包：
+> ```sh
+> ./make-dmg.sh
+> ```
 
 ---
 
 ## ✨ 核心特性
 
-- **三层景深暖夜飘雪**
-  - 柔光圆雪粒与六角冰晶雪花混飞，带高空透视缩放与落地暖金微闪。
-  - 下雪强度（`40` ~ `950`）、雪花大小、左右风向、积雪厚度均可实时调节。
-- **真实物理积雪与多窗口交互**
-  - 自动贴合应用窗口顶部、程序坞（Dock）以及桌面最底部（含 Dock 底部物理缝隙），**无需授予辅助功能权限**即可精准定位 Dock 外轮廓，并对 macOS 13–15 磨砂 Dock 与 macOS 26 液态玻璃（Liquid Glass）圆角分别适配。
-  - 鼠标横向划过积雪即可滚出雪球，长按拖拽抛起；**三颗雪球叠放即可自动合成戴胡萝卜鼻子与红围巾的小雪人**。
-  - 雪球与完整雪人可以从上层窗口滑落并安稳掉落在下方窗口上；跌落至地面或从高处重重砸落 Dock 时会逼真碎裂成散雪。
-  - 快速拖动窗口会将顶部积雪与摆件震飞散落。
-- **6 位圣诞桌面伙伴（Desktop Pets）**
-  - 小狗、企鹅、麋鹿、姜饼人、北极熊、小精灵——自由增减数量（每位 0–3 只）。
-  - 支持 Q 弹果冻拖拽、高抛自动撑开降落伞、90° 吸附在窗口侧壁攀爬、圣诞蝴蝶结云梯以及发射雪球大炮互动。
-- **4 款涂装铲雪车与液态玻璃遮挡**
-  - 提供经典黄、圣诞红、姜饼糖、冰晶雪 4 种涂装，可调速度与定时（1 / 3 / 5 / 10 分钟）或积雪满载自动出车。
-  - 底部铲雪车经过 Dock 后方时呈现穿透玻璃的朦胧磨砂质感，轮底在 Dock 与屏幕底边缝隙间依然清晰可见；驶出窗口或 Dock 边缘时会立即伴随瀑布级散雪俯冲坠落。
-- **驯鹿雪橇、圣诞树、彩灯与壁炉屏保**
-  - 顶部桌面与窗口顶边可悬挂 4 种配色的呼吸闪烁圣诞彩灯串。
-  - Dock 两侧 / 屏幕底部可摆放会随礼物越挂越多而长大的圣诞树，挂满后华丽抖落礼盒。
-  - 高空飞过的圣诞老人与 4 只驯鹿雪橇伴随钟琴与雪橇金铃和弦音效，沿途抛撒圣诞礼物。
-  - 内置**圣诞八音盒**（5 首正版 CC-BY 4.0 原声圣诞曲目，支持导入本地 MP3 / M4A / WAV）与**温馨圣诞木屋实景屏保**。
-
----
-
-## 📦 下载与安装
-
-### 方式一：直接下载 DMG 安装包（推荐）
-
-适用系统：**macOS 13.0 (Ventura) 及以上**（原生支持 **Apple Silicon M 系列**与 **Intel Mac** 通用二进制）。
-
-1. 前往仓库右侧 **Releases** 下载最新的 `SnowTale.dmg`（或使用本仓库根目录中的 `SnowTale.dmg`）。
-2. 双击打开 `SnowTale.dmg`，将左侧 **`SnowTale.app`** 拖入右侧 **`Applications（应用程序）`** 文件夹。
-
-> **首次打开安全提示说明（因个人开源应用未支付苹果开发者公证年费）：**
-> - 若双击时系统提示“无法验证开发者”或“无法打开”，请**右键点击 `SnowTale` → 选择「打开」**；
-> - 若在较新 macOS 上仍被拦截，请前往 **系统设置 → 隐私与安全性**，滑到底部点击 **「仍要打开」**；
-> - 也可直接在终端执行以下命令移除隔离属性后正常打开：
->   ```sh
->   xattr -cr /Applications/SnowTale.app && open /Applications/SnowTale.app
->   ```
-
-### 方式二：从源码编译构建
-
-需要先安装 Apple 官方命令行工具（`xcode-select --install`）：
-
-```sh
-# 1. 编译 Apple Silicon + Intel 通用 SnowTale.app（最低支持 macOS 13.0）到 ~/Applications
-zsh make-app.sh
-
-# 2. 打包为带安装引导背景与 Gatekeeper 提示卡的 SnowTale.dmg
-bash make-dmg.sh
-
-# 或者仅在本地快速编译并直接运行测试
-zsh build.sh
-```
+- **🌦️ 独立天气系统（飘雪 / 细雨）**
+  - **❄️ 飘雪模式**：三层景深柔光雪粒与六角冰晶雪花、星钻细闪、窗口顶边与 Dock 真实物理积雪、滚雪球、堆雪人、4 款涂装铲雪车清扫。
+  - **🌧️ 细雨模式**：三层景深斜雨（随风向倾斜）、砸到窗口和 Dock 顶边溅起透明水花与檐角滴水、切入时积雪与雪人平滑融化、大雨柔和远雷微光。
+  - **🎧 温柔细雨白噪音**：内置纯代码合成的无缝循环细雨白噪音，可独立开关，不与八音盒冲突。
+  - **🔄 自然轮换**：可一键开启每 15 分钟自动在飘雪与细雨间悄悄切换。
+- **🐾 暖系绘本风桌面伙伴团**
+  - 西高地、银渐层、彩灯幼鹿、姜饼人、毛绒雪人、垂耳小兔子、Claw 小螃蟹自由增减。
+  - 支持 Q 弹拖拽甩飞自动开降落伞、吸附屏幕侧壁、爬云梯、互砸雪球，还有双人热气球与窗口高空复古缆车。
+- **🎄 彩灯、圣诞树、八音盒与壁炉屏保**
+  - 顶部与窗口顶边呼吸闪烁彩灯串（4 套配色）、圣诞老人驯鹿雪橇撒礼盒、照片许愿圣诞树与流星雨。
+  - 内置 5 首 CC-BY 4.0 正版圣诞原声曲目（支持导入本地 MP3 / M4A / WAV）与温馨圣诞木屋屏保。
+- **🔒 完全离线、免权限贴合 Dock**
+  - 零联网请求、零隐私采集；支持全屏自动避让、省电模式与一键开机自启。
 
 ---
 
@@ -79,10 +58,8 @@ zsh build.sh
 
 运行后屏幕右上角菜单栏会出现常驻雪花图标 **`❄︎`**：
 
-- **点击 `❄︎` 图标**：打开不抢前台焦点的悬浮控制面板（可随时调节天气、雪球、铲雪车、彩灯、圣诞树、桌面伙伴、音乐与屏保，点击面板外任意位置或再按 `Esc` 收起）。
-- **开机自启**：面板底部一键开关，通过用户级 LaunchAgent 实现免签名稳定开机自启。
-- **全屏避让 / 省电模式**：支持自动检测全屏视频隐藏覆盖层，也可开启省电模式降低帧率。
-- **完全离线、零隐私采集**：整套应用无任何联网请求或遥测代码。
+- **左键点击 `❄︎`**：打开悬浮控制面板（切换飘雪/细雨、雨声、轮换、伙伴、彩灯、音乐与屏保）。
+- **右键或双击 `❄︎`**：快速暂停或退出 SnowTale。
 
 ---
 
@@ -90,41 +67,34 @@ zsh build.sh
 
 ```text
 .
+├── install.sh                       # 一键编译安装到 ~/Applications 并启动
+├── build.sh                         # 本地快速编译运行
+├── make-app.sh                      # 通用二进制 .app 构建脚本
+├── make-dmg.sh                      # DMG 安装包生成脚本
 ├── Sources/
-│   ├── main.swift               # 单实例进程锁与 App 入口
-│   ├── ConfigAndStats.swift     # 全局可调参数、统计数据、零权限 Dock 轨迹追踪
-│   ├── Audio.swift              # 铃声合成器与内置/本地圣诞八音盒播放器
-│   ├── SnowPhysics.swift        # 雪花/雪球/雪堆高度图与程序化纹理生成
-│   ├── SnowScene.swift          # 核心 SpriteKit 物理循环、窗口与 Dock 碰撞、雪球/雪人逻辑
-│   ├── SnowScene+Festive.swift  # 彩灯串、流星、圣诞树、4 款铲雪车、圣诞老人与驯鹿雪橇
-│   ├── SnowScene+Buddies.swift  # 6 位圣诞桌面伙伴 AI、果冻拖拽、降落伞与雪球大炮
-│   ├── Screensaver.swift        # 透明穿透全屏窗口、设置面板壳体与木屋实景屏保
-│   ├── PanelUI.swift            # 深色磨砂 Bento 卡片、自定义滑块与开关控件
-│   └── AppDelegate.swift        # 菜单栏控制中心、UI 状态同步与开机自启管理
-├── assets/
-│   ├── AppIcon.icns             # 应用图标
-│   ├── screensaver_bg.jpg       # 圣诞木屋屏保背景摄影图
-│   └── music/                   # 5 首 CC-BY 4.0 内置圣诞原声 MP3
-├── bin/cli.js                   # Node CLI 启动与缓存编译入口
-├── build.sh                     # 源码快速编译运行脚本
-├── make-app.sh                  # Universal (arm64 + x86_64, macOS 13.0+) .app 构建脚本
-├── make-dmg.sh                  # DMG 安装包生成脚本（含高分引导背景与 Finder 布局）
-├── package.json
-├── LICENSE
-└── README.md
+│   ├── main.swift                   # 单实例锁与入口
+│   ├── ConfigAndStats.swift         # 参数配置、天气模式、统计与 Dock 追踪
+│   ├── WeatherHub.swift             # 独立天气状态中心与雨丝纹理
+│   ├── SnowScene+Weather.swift      # 细雨物理、水花滴水、积雪融化与天气轮换
+│   ├── RainAudio.swift              # 无缝循环细雨白噪音合成器
+│   ├── Audio.swift                  # 钟琴铃声与圣诞八音盒播放器
+│   ├── SnowPhysics.swift            # 雪花、雪球与积雪高度图
+│   ├── SnowScene.swift              # 核心 SpriteKit 场景循环
+│   ├── SnowScene+Festive.swift      # 彩灯、圣诞树、铲雪车与驯鹿雪橇
+│   ├── SnowScene+Buddies.swift      # 桌面伙伴团动画与互动
+│   ├── InteractiveHub.swift         # 互动状态中心
+│   ├── SnowScene+InteractiveWorld.swift # 复古缆车、手动铲雪车与接空投
+│   ├── SnowScene+InteractiveMagic.swift # 星钻细闪、热气球、照片树与流星雨
+│   ├── Screensaver.swift            # 透明全屏窗与圣诞木屋屏保
+│   ├── PanelUI.swift                # Bento 控制面板自定义控件
+│   └── AppDelegate.swift            # 菜单栏控制中心与开机自启
+└── assets/                          # 图标、屏保背景、音乐、伙伴与节日素材
 ```
 
 ---
 
 ## 📜 开源协议与鸣谢
 
-- 本项目基于 [MIT License](LICENSE) 开源。
-- 桌面飘雪创意与基础物理灵感源自开源项目 [yike-shi/WINTER_IS_COMING](https://github.com/yike-shi/WINTER_IS_COMING)。
-- 内置 5 首圣诞原声曲目（*We Wish You a Merry Christmas*、*Jingle Bells*、*Deck the Halls B*、*Silent Night*、*Dance of the Sugar Plum Fairies*）由 **Kevin MacLeod** ([incompetech.com](https://incompetech.com/)) 创作，基于 **Creative Commons: By Attribution 4.0 (CC BY 4.0)** 许可免费使用。
-
-## ☕ 打赏
-
-如果 SnowTale 对你有帮助，欢迎请作者喝杯咖啡：
-
-<img src="assets/donate-alipay.jpg" width="300" alt="支付宝打赏码">
-
+- 基于 [MIT License](LICENSE) 开源。
+- 原始桌面飘雪与物理框架源自 [zeyu-snowtale/SnowTale](https://github.com/zeyu-snowtale/SnowTale) 与 [yike-shi/WINTER_IS_COMING](https://github.com/yike-shi/WINTER_IS_COMING)。
+- 内置 5 首圣诞原声曲目由 **Kevin MacLeod** ([incompetech.com](https://incompetech.com/)) 创作，基于 **CC BY 4.0** 许可使用。
