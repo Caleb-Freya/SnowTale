@@ -3,6 +3,7 @@
 *.app/
 *.dSYM/
 *_rw.dmg
+/SnowTale.dmg
 
 # macOS & editor files
 .DS_Store

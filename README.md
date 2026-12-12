@@ -11,9 +11,17 @@
 
 ---
 
-## 🚀 一键部署（拉下仓库直接跑）
+## 🚀 安装与部署
 
 适用系统：**macOS 13.0 (Ventura) 及以上**（原生支持 **Apple Silicon M 系列**与 **Intel Mac**）。
+
+### 方式一：直接下载 DMG 双击安装（推荐，不用开终端）
+
+1. 点此直接下载最新版安装包：👉 [**SnowTale.dmg**](https://github.com/Caleb-Freya/SnowTale/releases/latest/download/SnowTale.dmg)（也可在右侧 [Releases](https://github.com/Caleb-Freya/SnowTale/releases/latest) 页面下载）。
+2. 双击打开 `SnowTale.dmg`，将左侧 **`SnowTale.app`** 拖进右侧 **`Applications（应用程序）`** 文件夹即可。
+3. 首次打开若 macOS 提示“无法验证开发者”，**右键点击 `SnowTale` → 选择「打开」**，或前往 **系统设置 → 隐私与安全性** 点击 **「仍要打开」**。
+
+### 方式二：拉仓库一键源码部署
 
 首次编译如未安装 Apple 命令行工具，请先运行 `xcode-select --install`，然后执行：
 
