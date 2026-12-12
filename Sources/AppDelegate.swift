@@ -1,5 +1,6 @@
 import Cocoa
 import SpriteKit
+import UniformTypeIdentifiers
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: OverlayWindow!
@@ -41,6 +42,10 @@ import SpriteKit
     private var shufflePill: PillButton?
     private var volumeSlider: FestiveSliderView?
 
+    private var weatherModePills: [PillButton] = []
+    private var weatherAutoCyclePill: PillButton?
+    private var rainSoundPill: PillButton?
+
     private var snowfallSlider: FestiveSliderView?
     private var snowfallBadge: NSTextField?
     private var flakeSizeSlider: FestiveSliderView?
@@ -63,7 +68,7 @@ import SpriteKit
     private var treePlacementPills: [PillButton] = []
     private var buddySwitch: ToggleSwitchView?
     private var buddyHeaderLabel: NSTextField?
-    private var buddyChips: [BuddyStepperChip] = []
+    private var buddyChips: [(SnowScene.BuddyKind, BuddyStepperChip)] = []
     private var dockDropSwitch: ToggleSwitchView?
 
     private var plowStylePills: [PresetPill] = []
@@ -162,7 +167,7 @@ import SpriteKit
         window.backgroundColor = .clear
         window.hasShadow = false
         window.ignoresMouseEvents = true
-        window.sharingType = .none
+        window.sharingType = .readOnly
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
 
@@ -176,6 +181,9 @@ import SpriteKit
             self?.handleFullscreenState(isFS)
         }
         scene.onDockStatusChange = { [weak self] in
+            if self?.settingsShown == true { self?.refreshSettingsView() }
+        }
+        scene.onWeatherModeChange = { [weak self] in
             if self?.settingsShown == true { self?.refreshSettingsView() }
         }
         view.presentScene(scene)
@@ -213,6 +221,7 @@ import SpriteKit
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        RainAmbience.shared.stopImmediately()
         auroraSaver.stop()
         Stats.shared.flush()
     }
@@ -362,6 +371,42 @@ import SpriteKit
         p.contentView = content
         settingsPanel = p
         installDismissMonitors()
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.snowtale.openPanel"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.openSettings()
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.snowtale.demoAction"),
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let act = note.object as? String ?? ""
+            Task { @MainActor [weak self] in
+                guard let s = self?.scene else { return }
+                switch act {
+                case "santa": s.startReindeer(forceWithSanta: true)
+                case "plow": s.startCleanup(force: true)
+                case "snowman": s.buildRandomSnowman()
+                case "wishbox": s.triggerWishBoxAndMeteorShower()
+                case "burst": s.snowBurst()
+                case "typeBounce": s.spawnTypingSnowBeadsOnTopWindow()
+                case "balloon": s.launchDuoHotAirBalloon()
+                case "weatherSnow": self?.selectWeatherMode(.snow)
+                case "weatherRain": self?.selectWeatherMode(.rain)
+                default: break
+                }
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return true
     }
 
     var settingsShown: Bool { settingsPanel?.isVisible == true }
@@ -410,13 +455,13 @@ import SpriteKit
         if let fit = p.contentView?.fittingSize {
             p.setContentSize(fit)
         }
-        let b = bw.convertToScreen(button.convert(button.bounds, to: nil))
-        let screen = bw.screen ?? NSScreen.main
+        let screen = bw.screen ?? NSScreen.main ?? NSScreen.screens.first
         let vis = screen?.visibleFrame ?? .zero
         let size = p.frame.size
-        var x = b.midX - size.width / 2
+        let b = bw.convertToScreen(button.convert(button.bounds, to: nil))
+        var x = (b.width > 0 && b.minX > 0) ? (b.midX - size.width / 2) : (vis.maxX - size.width - 14)
         if vis.width > 0 { x = max(vis.minX + 6, min(x, vis.maxX - size.width - 6)) }
-        var y = b.minY - 6 - size.height
+        var y = (b.height > 0 && b.minY > 0) ? (b.minY - 6 - size.height) : (vis.maxY - size.height - 10)
         if vis.height > 0 { y = max(vis.minY + 6, y) }
         p.setFrameOrigin(NSPoint(x: round(x), y: round(y)))
 
@@ -971,8 +1016,8 @@ import SpriteKit
         buddyRowsStack.alignment = .leading
         buddyChips.removeAll()
         let buddyGroups: [[(SnowScene.BuddyKind, String)]] = [
-            [(.puppy, "🐶"), (.penguin, "🐧"), (.reindeer, "🦌")],
-            [(.gingerbread, "🧁"), (.polarBear, "🐻‍❄️"), (.elf, "🧝")],
+            [(.puppy, "🐶"), (.penguin, "🐱"), (.reindeer, "🦌"), (.bunny, "🐰")],
+            [(.gingerbread, "🧁"), (.polarBear, "⛄"), (.crab, "🦀")],
         ]
         for group in buddyGroups {
             let row = NSStackView()
@@ -984,7 +1029,7 @@ import SpriteKit
                 let chip = BuddyStepperChip(icon: emoji, count: cnt)
                 chip.onDelta = { [weak self] delta in self?.adjustBuddy(kind, delta: delta) }
                 row.addArrangedSubview(chip)
-                buddyChips.append(chip)
+                buddyChips.append((kind, chip))
             }
             buddyRowsStack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: buddyRowsStack.widthAnchor).isActive = true
@@ -1017,7 +1062,48 @@ import SpriteKit
             weatherStack.leadingAnchor.constraint(equalTo: weatherCard.leadingAnchor),
             weatherStack.trailingAnchor.constraint(equalTo: weatherCard.trailingAnchor),
         ])
-        weatherStack.addArrangedSubview(makeLabel("🌨️ 天气微调", size: 11, weight: .bold, color: PanelTheme.accentGold))
+        let weatherHeader = NSStackView()
+        weatherHeader.orientation = .horizontal
+        weatherHeader.alignment = .centerY
+        weatherHeader.spacing = 4
+        let wTitle = makeLabel("🌦️ 天气模式", size: 11, weight: .bold, color: PanelTheme.accentGold)
+        let rainSndBtn = PillButton(title: "🎧 雨声", size: 9, weight: .medium,
+                                    activeBg: PanelTheme.accentCyan.withAlphaComponent(0.32),
+                                    showDot: true, radius: 7, height: 19)
+        rainSndBtn.onTap = { [weak self] in self?.toggleRainSound() }
+        rainSoundPill = rainSndBtn
+        let cycleBtn = PillButton(title: "🔄 轮换", size: 9, weight: .medium,
+                                  activeBg: PanelTheme.accentViolet.withAlphaComponent(0.36),
+                                  showDot: true, radius: 7, height: 19)
+        cycleBtn.onTap = { [weak self] in self?.toggleWeatherAutoCycle() }
+        weatherAutoCyclePill = cycleBtn
+        let wSp = NSView()
+        wSp.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        weatherHeader.addArrangedSubview(wTitle)
+        weatherHeader.addArrangedSubview(wSp)
+        weatherHeader.addArrangedSubview(rainSndBtn)
+        weatherHeader.addArrangedSubview(cycleBtn)
+        weatherStack.addArrangedSubview(weatherHeader)
+        weatherHeader.widthAnchor.constraint(equalTo: weatherStack.widthAnchor, constant: -20).isActive = true
+
+        // 独立天气切换条：飘雪 / 细雨
+        let weatherModeRow = NSStackView()
+        weatherModeRow.orientation = .horizontal
+        weatherModeRow.distribution = .fillEqually
+        weatherModeRow.spacing = 6
+        weatherModePills.removeAll()
+        let modeAccents: [NSColor] = [PanelTheme.accentCyan, PanelTheme.accentMint]
+        for (idx, mode) in WeatherMode.allCases.enumerated() {
+            let p = PillButton(title: "\(mode.emoji) \(mode.title)", size: 10.5, weight: .semibold,
+                               bg: NSColor(calibratedWhite: 1, alpha: 0.06),
+                               activeBg: modeAccents[idx].withAlphaComponent(0.42),
+                               showDot: true, radius: 9, height: 24)
+            p.onTap = { [weak self] in self?.selectWeatherMode(mode) }
+            weatherModeRow.addArrangedSubview(p)
+            weatherModePills.append(p)
+        }
+        weatherStack.addArrangedSubview(weatherModeRow)
+        weatherModeRow.widthAnchor.constraint(equalTo: weatherStack.widthAnchor, constant: -20).isActive = true
 
         let (sfRow, sfSlider, sfBadge) = sliderRow(
             title: "下雪强度", min: 40, max: 950, value: Double(Cfg.targetFlakes),
@@ -1284,6 +1370,66 @@ import SpriteKit
         columns.addArrangedSubview(rightCol)
         root.addArrangedSubview(columns)
 
+        // 3.5 互动乐园通栏卡片（一键玩彩蛋 + 互动开关）
+        let playCard = CardView()
+        let playStack = NSStackView()
+        playStack.orientation = .vertical
+        playStack.alignment = .leading
+        playStack.spacing = 5.5
+        playStack.edgeInsets = NSEdgeInsets(top: 7, left: 10, bottom: 7, right: 10)
+        playStack.translatesAutoresizingMaskIntoConstraints = false
+        playCard.addSubview(playStack)
+        NSLayoutConstraint.activate([
+            playStack.topAnchor.constraint(equalTo: playCard.topAnchor),
+            playStack.bottomAnchor.constraint(equalTo: playCard.bottomAnchor),
+            playStack.leadingAnchor.constraint(equalTo: playCard.leadingAnchor),
+            playStack.trailingAnchor.constraint(equalTo: playCard.trailingAnchor),
+        ])
+
+        let playTitle = makeLabel("✨ 互动乐园（点铲雪车可亲手开 · 窗口边缘复古缆车）", size: 9.5, weight: .semibold, color: PanelTheme.accentGold)
+        playStack.addArrangedSubview(playTitle)
+
+        let playRow1 = NSStackView()
+        playRow1.orientation = .horizontal
+        playRow1.distribution = .fillEqually
+        playRow1.spacing = 6
+        let quickActions: [(String, () -> Void)] = [
+            ("🎈 热气球", { [weak self] in self?.scene.launchDuoHotAirBalloon(); self?.closeSettings() }),
+            ("🖼️ 挂照片", { [weak self] in self?.pickTreePhotos() }),
+            ("🎁 盲盒雨", { [weak self] in self?.scene.triggerWishBoxAndMeteorShower(); self?.closeSettings() }),
+        ]
+        for (title, action) in quickActions {
+            let btn = PillButton(title: title, size: 9.5, weight: .medium,
+                                 bg: PanelTheme.accentViolet.withAlphaComponent(0.22),
+                                 radius: 10, height: 22)
+            btn.onTap = action
+            playRow1.addArrangedSubview(btn)
+        }
+        let cableBtn = PillButton(title: "🚠 复古缆车", size: 9.5, weight: .medium,
+                                  activeBg: PanelTheme.accentCyan.withAlphaComponent(0.32),
+                                  showDot: true, radius: 10, height: 22)
+        cableBtn.isSelectedState = Cfg.cableCarEnabled
+        cableBtn.onTap = {
+            Cfg.cableCarEnabled.toggle()
+            cableBtn.isSelectedState = Cfg.cableCarEnabled
+        }
+        playRow1.addArrangedSubview(cableBtn)
+
+        let typeBtn = PillButton(title: "⌨️ 打字弹雪", size: 9.5, weight: .medium,
+                                 activeBg: PanelTheme.accentMint.withAlphaComponent(0.32),
+                                 showDot: true, radius: 10, height: 22)
+        typeBtn.isSelectedState = Cfg.typingShakeEnabled
+        typeBtn.onTap = {
+            Cfg.typingShakeEnabled.toggle()
+            typeBtn.isSelectedState = Cfg.typingShakeEnabled
+        }
+        playRow1.addArrangedSubview(typeBtn)
+        playStack.addArrangedSubview(playRow1)
+        playRow1.widthAnchor.constraint(equalTo: playStack.widthAnchor, constant: -20).isActive = true
+
+        root.addArrangedSubview(playCard)
+        playCard.widthAnchor.constraint(equalTo: columns.widthAnchor).isActive = true
+
         // 4. 底栏（省电模式 + 开机自启 + 辅助功能精确贴合 Dock 提示）
         let footer = NSStackView()
         footer.orientation = .horizontal
@@ -1372,11 +1518,17 @@ import SpriteKit
             pausePill?.setTitle("⏸ 暂停")
             pausePill?.isSelectedState = false
         } else {
-            statusBadgeLabel?.stringValue = "正在飘雪"
+            statusBadgeLabel?.stringValue = Cfg.weatherMode.statusText
             statusDot?.layer?.backgroundColor = PanelTheme.accentMint.cgColor
             pausePill?.setTitle("⏸ 暂停")
             pausePill?.isSelectedState = false
         }
+
+        for (idx, pill) in weatherModePills.enumerated() {
+            pill.isSelectedState = (idx == Cfg.weatherMode.rawValue)
+        }
+        weatherAutoCyclePill?.isSelectedState = Cfg.weatherAutoCycle
+        rainSoundPill?.isSelectedState = Cfg.rainSoundEnabled
 
         winToggle?.isOn = Cfg.snowOnWindows
         dockToggle?.isOn = Cfg.snowOnDock
@@ -1544,6 +1696,23 @@ import SpriteKit
         Cfg.targetFlakes = Int(round(v))
         snowfallBadge?.stringValue = " \(snowfallLabel(Cfg.targetFlakes)) "
         scene.rescaleFlakeSpeeds(from: oldSpeed, to: Cfg.fallSpeed)
+        scene.syncRainAmbience()
+    }
+
+    func selectWeatherMode(_ mode: WeatherMode) {
+        scene.setWeatherMode(mode, showNotice: true)
+        refreshSettingsView()
+    }
+
+    func toggleWeatherAutoCycle() {
+        Cfg.weatherAutoCycle.toggle()
+        weatherAutoCyclePill?.isSelectedState = Cfg.weatherAutoCycle
+    }
+
+    func toggleRainSound() {
+        Cfg.rainSoundEnabled.toggle()
+        rainSoundPill?.isSelectedState = Cfg.rainSoundEnabled
+        scene.syncRainAmbience()
     }
 
     func applyFlakeSize(_ v: Double) {
@@ -1659,8 +1828,8 @@ import SpriteKit
         let activeTotal = Cfg.dockBuddyEnabled ? Cfg.buddyCounts.reduce(0, +) : 0
         buddyHeaderLabel?.stringValue = "🐾 圣诞伙伴团（\(activeTotal)位）"
         buddySwitch?.isOn = Cfg.dockBuddyEnabled
-        for (idx, chip) in buddyChips.enumerated() where Cfg.buddyCounts.indices.contains(idx) {
-            chip.count = Cfg.dockBuddyEnabled ? Cfg.buddyCounts[idx] : 0
+        for (kind, chip) in buddyChips where Cfg.buddyCounts.indices.contains(kind.rawValue) {
+            chip.count = Cfg.dockBuddyEnabled ? Cfg.buddyCounts[kind.rawValue] : 0
         }
     }
 
@@ -1848,6 +2017,7 @@ import SpriteKit
             scene.clearAll()
             scene.snowfallEnabled = true
             scene.isPaused = false
+            scene.syncRainAmbience()
             (window.contentView as? SKView)?.isPaused = false
             window.orderFrontRegardless()
             refreshStatusTitle()
@@ -1874,6 +2044,20 @@ import SpriteKit
     @objc func toggleJingle() {
         Cfg.jingle.toggle()
         jinglePill?.isSelectedState = Cfg.jingle
+    }
+
+    func pickTreePhotos() {
+        closeSettings()
+        let panel = NSOpenPanel()
+        panel.title = "选择要挂到圣诞树上的照片"
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.image]
+        if panel.runModal() == .OK {
+            for url in panel.urls {
+                scene.addPhotoToTree(url: url)
+            }
+        }
     }
 
     @objc func screensChanged() {

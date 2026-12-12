@@ -2,8 +2,39 @@ import Cocoa
 
 // MARK: - 参数设置（随便改）
 
+enum WeatherMode: Int, CaseIterable {
+    case snow = 0     // ❄️ 飘雪
+    case rain = 1     // 🌧️ 细雨
+
+    var title: String {
+        switch self {
+        case .snow: return "飘雪"
+        case .rain: return "细雨"
+        }
+    }
+
+    var emoji: String {
+        switch self {
+        case .snow: return "❄️"
+        case .rain: return "🌧️"
+        }
+    }
+
+    var statusText: String {
+        switch self {
+        case .snow: return "正在飘雪"
+        case .rain: return "细雨淅沥"
+        }
+    }
+}
+
 enum Cfg {
-    static var targetFlakes = 340            // 同时飘落的雪花数量（40...950）
+    static var weatherMode: WeatherMode = .snow
+    static var weatherAutoCycle = false           // 天气自然轮换（每 15 分钟悄悄切换）
+    static var weatherCycleInterval: CGFloat = 900
+    static var rainSoundEnabled = true            // 下雨时温柔细雨白噪音开关
+
+    static var targetFlakes = 340            // 同时飘落的雪花/雨滴数量（40...950）
     static var flakeSizeScale: CGFloat = 1.0 // 雪花大小倍率（0.55...1.65）
     static var windBias: CGFloat = 0         // 风力风向偏移（-1.0 左风 ... +1.0 右风）
     static var driftDepth: CGFloat = 24      // 底部最大积雪厚度（pt，10...48）
@@ -39,7 +70,30 @@ enum Cfg {
     static var autoClear = true              // 地面堆满时是否让铲雪车自动出动
     static var snowballsEnabled = true       // 雪球与雪人交互开关
     static var dockBuddyEnabled = true       // 圣诞伙伴团总开关
-    static var buddyCounts: [Int] = [1, 1, 1, 1, 1, 1] // 每位伙伴数量：0小狗 / 1企鹅 / 2麋鹿 / 3姜饼人 / 4北极熊 / 5小精灵（各自 0...3）
+    static var buddyCounts: [Int] = [1, 1, 1, 1, 1, 0, 1, 1] // 0西高地/1银渐层/2彩灯幼鹿/3姜饼人/4毛绒雪人/5小精灵(隐)/6垂耳小兔子/7Claw小螃蟹
+
+    // MARK: - 互动乐园开关
+    static var interactivePetsEnabled = true // 宠物深度互动（摸头吐槽、打雪仗、防穿模）
+    static var cableCarEnabled = true        // 高低窗口外部空白区复古彩灯缆车（高→低渐隐）
+    static var manualPlowEnabled = true      // 点击铲雪车接管手动驾驶
+    static var typingShakeEnabled = true     // 打字弹雪（窗口零抖动，顶边雪珠轻盈弹跳）
+    static var miniGamesEnabled = true       // 接圣诞老人空投连击礼盒雨
+    static var photoWishTreeEnabled = true   // 圣诞树挂照片挂件 & 抖落暖心盲盒流星雨
+    static var timeOfDaySkyEnabled = true    // 随现实时间变天色 & 深夜打盹
+
+    static var customWishNotes: [String] = [
+        "今天也很棒，别忘了喝口温水呀 💧",
+        "愿你眼里的星光，比今晚的雪还要亮 ✨",
+        "小兔子偷偷给你塞了一颗草莓糖 🍓",
+        "累了就摸摸小企鹅的圆肚子充充电 🐧",
+        "小螃蟹横着走过来，祝你顺风顺水 🦀",
+        "窗外下雪，屋里暖暖的，我们一直陪着你 🎄",
+        "这一刻的愿望已经收进树顶大星星啦 🌟"
+    ]
+    static var treePhotoPaths: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "wic_tree_photo_paths") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "wic_tree_photo_paths") }
+    }
     static var plowStyle = 0                 // 0 经典黄 / 1 圣诞红 / 2 姜饼糖 / 3 冰晶雪
     static var plowSpeedScale: CGFloat = 1.0 // 铲雪小推车速度倍率（0.5...2.2）
     static var plowLivePreview = true        // 调配模式：点击涂装配色时实时预览推车效果
@@ -158,6 +212,10 @@ private let dynamicCoreDockGetOrientation: CoreDockGetOrientationFn? = {
 
     init() {
         isTrusted = AXIsProcessTrusted()
+    }
+
+    nonisolated static func isAutoHideEnabled() -> Bool {
+        UserDefaults(suiteName: "com.apple.dock")?.bool(forKey: "autohide") ?? false
     }
 
     @discardableResult

@@ -266,6 +266,7 @@ import AVFoundation
         do {
             let p = try AVAudioPlayer(contentsOf: url)
             p.delegate = self
+            p.isMeteringEnabled = true
             p.volume = volume
             p.prepareToPlay()
             filePlayer = p
@@ -275,6 +276,16 @@ import AVFoundation
             isPlaying = false
         }
         onStateChange?()
+    }
+
+    /// 实时音频响度（0.0...1.0），用于驱动彩灯、圣诞树和桌面伙伴踩节拍蹦迪
+    func currentBeatLevel() -> CGFloat {
+        guard isPlaying, let p = filePlayer, p.isPlaying else { return 0 }
+        p.updateMeters()
+        let db = p.averagePower(forChannel: 0)
+        // -45dB 到 -4dB 线性映射到 0...1
+        let norm = max(0, min(1, (db + 45.0) / 41.0))
+        return CGFloat(norm)
     }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

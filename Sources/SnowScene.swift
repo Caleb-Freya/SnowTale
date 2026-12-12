@@ -150,10 +150,13 @@ final class SnowScene: SKScene {
     var hasFullscreenApp = false
     var onFullscreenChange: ((Bool) -> Void)?
     var onDockStatusChange: (() -> Void)?
+    var onWeatherModeChange: (() -> Void)?
     static let dockID = -2
 
-    // 圣诞桌面卡通伙伴群（6 位原创角色：小萌狗、小企鹅、小麋鹿、姜饼人、北极熊、圣诞小精灵）
-    enum BuddyKind: Int, CaseIterable { case puppy, penguin, reindeer, gingerbread, polarBear, elf }
+    // 圣诞桌面卡通伙伴群（8 位原创角色：小萌狗、小企鹅、小麋鹿、姜饼人、北极熊、圣诞小精灵 + 专属小兔子、小螃蟹）
+    enum BuddyKind: Int, CaseIterable { case puppy, penguin, reindeer, gingerbread, polarBear, elf, bunny, crab }
+    lazy var interactive = InteractiveHub()
+    lazy var weather = WeatherHub()
     enum BuddyAction { case stroll, idle, throwBall, buildSnowman }
     final class SnowBuddy {
         let kind: BuddyKind
@@ -251,7 +254,10 @@ final class SnowScene: SKScene {
         rebuildGarlands()
         setupBuddiesIfNeeded()
         rebuildTrees()
-        for _ in 0..<Cfg.effectiveTargetFlakes { spawnFlake(y: rnd(0, size.height)) }
+        setupWeatherSystem()
+        if Cfg.weatherMode == .snow {
+            for _ in 0..<Cfg.effectiveTargetFlakes { spawnFlake(y: rnd(0, size.height)) }
+        }
         pollWindows(dt: 1.0 / 60.0)
     }
 
@@ -299,6 +305,12 @@ final class SnowScene: SKScene {
 
     func clearAll() {
         while !flakes.isEmpty { recycle(at: flakes.count - 1) }
+        while !weather.drops.isEmpty {
+            let d = weather.drops.removeLast()
+            d.node.removeFromParent()
+            weather.dropPool.append(d)
+        }
+        RainAmbience.shared.stopImmediately()
         for sweeper in sweepers {
             sweeper.node.removeAllActions()
             sweeper.node.removeFromParent()
@@ -371,12 +383,13 @@ final class SnowScene: SKScene {
         f.swayFreq = rnd(0.6, 1.6)
         f.phase = rnd(0, 6.28)
         f.windFactor = L.wind
-        // ~40% overall ❄️ crystal flakes: 75% of near + 35% of middle
+        // 100% 保留原作者原本的六角冰晶雪花与圆雪粒形态不变！
         f.sparkle = (li == 2 && CGFloat.random(in: 0...1) < 0.75) || (li == 1 && CGFloat.random(in: 0...1) < 0.35)
         f.node.texture = f.sparkle ? sparkleTex : tex
+        f.node.color = .white
+        f.node.colorBlendFactor = 0.0
         f.node.zRotation = f.sparkle ? rnd(0, 1.05) : 0
         f.baseAlpha = CGFloat.random(in: L.alpha)
-        // visual size only (physics / pile growth still use f.size): bigger, richer ❄️ crystals
         let visual = f.size * 2.2 * (f.sparkle ? 1.95 : 1.25)
         f.baseVisualSize = visual
         f.node.zPosition = L.z
@@ -561,6 +574,8 @@ final class SnowScene: SKScene {
                 }
             }
         }
+        stepInteractiveSystems(dt)
+        stepWeatherSystem(dt)
     }
 
     // MARK: Dragging & snowmen
@@ -590,7 +605,8 @@ final class SnowScene: SKScene {
         let hitBuddy = buddyAt(m) != nil
         let hitGift = giftAt(m) != nil
         let hitTree = treeAt(m) != nil
-        let capture = dragBall != nil || draggedBuddy != nil || draggedTree != nil || (!overPanel && (hitBall || hitBuddy || hitGift || hitTree))
+        let hitExtra = hasInteractiveHit(at: m)
+        let capture = dragBall != nil || draggedBuddy != nil || draggedTree != nil || interactive.isDraggingExtra || (!overPanel && (hitBall || hitBuddy || hitGift || hitTree || hitExtra))
         if w.ignoresMouseEvents == capture { w.ignoresMouseEvents = !capture }
     }
 
@@ -621,6 +637,7 @@ final class SnowScene: SKScene {
 
     override func mouseDown(with event: NSEvent) {
         let m = event.location(in: self)
+        if handleInteractiveMouseDown(at: m) { return }
         if let buddy = buddyAt(m) {
             removeParachute(buddy, floatAway: false)
             if let ln = buddy.ladderNode { ln.removeFromParent(); buddy.ladderNode = nil }
@@ -645,6 +662,7 @@ final class SnowScene: SKScene {
             droppedGifts.remove(at: gi)
             g.node.run(.sequence([.group([.scale(to: 1.5, duration: 0.14), .fadeOut(withDuration: 0.22)]), .removeFromParent()]))
             spawnBurstParticles(at: CGPoint(x: gx, y: gy + 10), hearts: true)
+            noteGiftCaught(at: CGPoint(x: gx, y: gy + 10))
             let prize = makeMiniPrizeNode(kind: Int.random(in: 0...3))
             prize.position = CGPoint(x: gx, y: gy + 10); prize.zPosition = 13; prize.setScale(0.2)
             world.addChild(prize)
@@ -712,8 +730,8 @@ final class SnowScene: SKScene {
                    m.x >= dr.minX - 36 && m.x <= dr.maxX + 36 && (m.y >= dr.maxY * 0.42 && curP.y <= dr.maxY + 42) {
                     tr.onDock = true
                     tr.windowPile = nil
-                    tr.baseScale = 0.84
-                    tr.targetScale = tr.baseScale * (1.0 + CGFloat(tr.giftsHung.count) * 0.14)
+                    tr.baseScale = 1.36
+                    tr.targetScale = min(tr.baseScale * 1.50, tr.baseScale * (1.0 + CGFloat(tr.giftsHung.count) * 0.09))
                     let inset: CGFloat = 12
                     let usable = max(10, dr.width - inset * 2)
                     tr.anchorFrac = max(0.0, min(1.0, (m.x - (dr.minX + inset)) / usable))
@@ -730,8 +748,8 @@ final class SnowScene: SKScene {
                         tr.onDock = false
                         tr.windowPile = wp
                         tr.windowOffsetX = curP.x - wp.minX
-                        tr.baseScale = 0.80
-                        tr.targetScale = tr.baseScale * (1.0 + CGFloat(tr.giftsHung.count) * 0.14)
+                        tr.baseScale = 1.16
+                        tr.targetScale = min(tr.baseScale * 1.50, tr.baseScale * (1.0 + CGFloat(tr.giftsHung.count) * 0.09))
                         tr.targetX = curP.x
                         tr.targetY = wp.topY - 1
                         tr.falling = false
@@ -741,8 +759,8 @@ final class SnowScene: SKScene {
                     if !placedOnWindow {
                         tr.onDock = false
                         tr.windowPile = nil
-                        tr.baseScale = 1.12
-                        tr.targetScale = tr.baseScale * (1.0 + CGFloat(tr.giftsHung.count) * 0.14)
+                        tr.baseScale = 1.62
+                        tr.targetScale = min(tr.baseScale * 1.50, tr.baseScale * (1.0 + CGFloat(tr.giftsHung.count) * 0.09))
                         tr.targetX = max(36, min(size.width - 36, curP.x))
                         tr.targetY = 2
                         tr.anchorFrac = tr.targetX / max(1, size.width)
@@ -837,85 +855,160 @@ final class SnowScene: SKScene {
 
         let h = SKNode()
         h.zPosition = 0.5
+
+        // 1. 粉嫩软萌小腮红晕（呼应西高地/小猫/幼鹿的暖系绘本风）
+        let blushCol = NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.66, alpha: 0.48)
         for sx in [-1.0, 1.0] as [CGFloat] {
-            let eye = SKShapeNode(circleOfRadius: max(1, R * 0.09))
-            eye.fillColor = NSColor(calibratedWhite: 0.08, alpha: 1)
+            let blush = SKShapeNode(ellipseOf: CGSize(width: R * 0.42, height: R * 0.24))
+            blush.fillColor = blushCol
+            blush.strokeColor = .clear
+            blush.position = CGPoint(x: sx * R * 0.54, y: -R * 0.06)
+            h.addChild(blush)
+        }
+
+        // 2. 水灵灵暖棕大圆眼 + 白色高光点
+        let eyeBrown = NSColor(calibratedRed: 0.24, green: 0.14, blue: 0.09, alpha: 1)
+        for sx in [-1.0, 1.0] as [CGFloat] {
+            let er = max(1.4, R * 0.14)
+            let eye = SKShapeNode(circleOfRadius: er)
+            eye.fillColor = eyeBrown
             eye.strokeColor = .clear
-            eye.position = CGPoint(x: sx * R * 0.3, y: R * 0.22)
+            eye.position = CGPoint(x: sx * R * 0.34, y: R * 0.16)
             h.addChild(eye)
+
+            let spec = SKShapeNode(circleOfRadius: max(0.6, er * 0.38))
+            spec.fillColor = NSColor(white: 1.0, alpha: 0.94)
+            spec.strokeColor = .clear
+            spec.position = CGPoint(x: sx * R * 0.34 - er * 0.28, y: R * 0.16 + er * 0.28)
+            h.addChild(spec)
         }
-        let nose = CGMutablePath()
-        nose.move(to: CGPoint(x: R * 0.02, y: R * 0.06))
-        nose.addLine(to: CGPoint(x: R * 0.75, y: -R * 0.04))
-        nose.addLine(to: CGPoint(x: R * 0.02, y: -R * 0.12))
-        nose.closeSubpath()
-        let carrot = SKShapeNode(path: nose)
-        carrot.fillColor = NSColor(calibratedRed: 0.96, green: 0.52, blue: 0.13, alpha: 1)
-        carrot.strokeColor = .clear
+
+        // 3. 圆润小巧立体胡萝卜鼻（微弯圆头，不再是尖长三角形）
+        let nosePath = CGMutablePath()
+        nosePath.move(to: CGPoint(x: -R * 0.04, y: R * 0.08))
+        nosePath.addQuadCurve(to: CGPoint(x: R * 0.46, y: -R * 0.03), control: CGPoint(x: R * 0.26, y: R * 0.10))
+        nosePath.addQuadCurve(to: CGPoint(x: -R * 0.04, y: -R * 0.12), control: CGPoint(x: R * 0.24, y: -R * 0.14))
+        nosePath.closeSubpath()
+        let carrot = SKShapeNode(path: nosePath)
+        carrot.fillColor = NSColor(calibratedRed: 0.96, green: 0.50, blue: 0.14, alpha: 1)
+        carrot.strokeColor = NSColor(calibratedRed: 0.80, green: 0.36, blue: 0.08, alpha: 0.7)
+        carrot.lineWidth = max(0.5, R * 0.03)
         h.addChild(carrot)
-        for k in 0..<5 {
-            let a = CGFloat.pi * (1.2 + 0.15 * CGFloat(k))
-            let dot = SKShapeNode(circleOfRadius: max(0.7, R * 0.05))
-            dot.fillColor = NSColor(calibratedWhite: 0.1, alpha: 1)
-            dot.strokeColor = .clear
-            dot.position = CGPoint(x: cos(a) * R * 0.42, y: sin(a) * R * 0.42 - R * 0.05)
-            h.addChild(dot)
-        }
-        let red = NSColor(calibratedRed: 0.82, green: 0.16, blue: 0.18, alpha: 1)
-        let scarf = SKShapeNode(rect: CGRect(x: -R * 0.85, y: -R * 0.98, width: R * 1.7, height: R * 0.3),
-                                cornerRadius: R * 0.12)
-        scarf.fillColor = red
-        scarf.strokeColor = .clear
+
+        // 4. 温柔弯弯小短笑嘴（取代生硬的煤球大黑点）
+        let smilePath = CGMutablePath()
+        smilePath.move(to: CGPoint(x: -R * 0.22, y: -R * 0.24))
+        smilePath.addQuadCurve(to: CGPoint(x: R * 0.22, y: -R * 0.24), control: CGPoint(x: 0, y: -R * 0.40))
+        let smile = SKShapeNode(path: smilePath)
+        smile.strokeColor = eyeBrown
+        smile.lineWidth = max(1.1, R * 0.075)
+        smile.lineCap = .round
+        h.addChild(smile)
+
+        // 5. 松针绿针织毛线围巾 + 小金铃铛（与蓝帽走路雪人区分开，呼应西高地绿披风）
+        let pineGreen = NSColor(calibratedRed: 0.22, green: 0.52, blue: 0.26, alpha: 1)
+        let pineDark = NSColor(calibratedRed: 0.14, green: 0.36, blue: 0.18, alpha: 0.85)
+        let gold = NSColor(calibratedRed: 0.98, green: 0.80, blue: 0.26, alpha: 1)
+        let scarf = SKShapeNode(rect: CGRect(x: -R * 0.88, y: -R * 1.02, width: R * 1.76, height: R * 0.34),
+                                cornerRadius: R * 0.15)
+        scarf.fillColor = pineGreen
+        scarf.strokeColor = pineDark
+        scarf.lineWidth = max(0.6, R * 0.04)
         h.addChild(scarf)
-        let tail = SKShapeNode(rect: CGRect(x: R * 0.3, y: -R * 1.55, width: R * 0.28, height: R * 0.7),
-                               cornerRadius: R * 0.08)
-        tail.fillColor = red
-        tail.strokeColor = .clear
-        tail.zRotation = -0.15
+
+        let tail = SKShapeNode(rect: CGRect(x: R * 0.28, y: -R * 1.62, width: R * 0.32, height: R * 0.72),
+                               cornerRadius: R * 0.10)
+        tail.fillColor = pineGreen
+        tail.strokeColor = pineDark
+        tail.lineWidth = max(0.6, R * 0.04)
+        tail.zRotation = -0.18
         h.addChild(tail)
 
-        // Cute little top hat
-        let hatDark = NSColor(calibratedWhite: 0.14, alpha: 1)
-        let brim = SKShapeNode(rectOf: CGSize(width: R * 1.55, height: max(2.2, R * 0.22)), cornerRadius: R * 0.08)
-        brim.fillColor = hatDark
-        brim.strokeColor = .clear
-        brim.position = CGPoint(x: 0, y: R * 0.88)
-        h.addChild(brim)
-        let crown = SKShapeNode(rectOf: CGSize(width: R * 1.0, height: R * 0.85), cornerRadius: R * 0.1)
-        crown.fillColor = hatDark
-        crown.strokeColor = .clear
-        crown.position = CGPoint(x: 0, y: R * 1.32)
-        h.addChild(crown)
-        let band = SKShapeNode(rectOf: CGSize(width: R * 1.02, height: max(1.6, R * 0.18)))
-        band.fillColor = red
-        band.strokeColor = .clear
-        band.position = CGPoint(x: 0, y: R * 1.03)
-        h.addChild(band)
+        let bell = SKShapeNode(circleOfRadius: max(1.6, R * 0.17))
+        bell.fillColor = gold
+        bell.strokeColor = NSColor(calibratedRed: 0.76, green: 0.54, blue: 0.12, alpha: 0.9)
+        bell.lineWidth = max(0.5, R * 0.04)
+        bell.position = CGPoint(x: R * 0.18, y: -R * 0.92)
+        h.addChild(bell)
+
+        // 6. 歪戴的奶油红毛绒圣诞帽（蓬松毛绒卷边 + 垂落白毛球 + 冬青叶红浆果）
+        let crimson = NSColor(calibratedRed: 0.86, green: 0.22, blue: 0.25, alpha: 1)
+        let crimsonStroke = NSColor(calibratedRed: 0.66, green: 0.14, blue: 0.16, alpha: 0.8)
+        let creamFur = NSColor(calibratedRed: 0.99, green: 0.96, blue: 0.93, alpha: 1)
+        let furStroke = NSColor(calibratedRed: 0.86, green: 0.80, blue: 0.76, alpha: 0.75)
+
+        let hatPath = CGMutablePath()
+        hatPath.move(to: CGPoint(x: -R * 0.82, y: R * 0.72))
+        hatPath.addQuadCurve(to: CGPoint(x: R * 0.06, y: R * 1.88), control: CGPoint(x: -R * 0.52, y: R * 1.80))
+        hatPath.addQuadCurve(to: CGPoint(x: R * 1.02, y: R * 1.24), control: CGPoint(x: R * 0.72, y: R * 1.86))
+        hatPath.addQuadCurve(to: CGPoint(x: R * 0.78, y: R * 0.68), control: CGPoint(x: R * 0.88, y: R * 0.94))
+        hatPath.closeSubpath()
+        let hatNode = SKShapeNode(path: hatPath)
+        hatNode.fillColor = crimson
+        hatNode.strokeColor = crimsonStroke
+        hatNode.lineWidth = max(0.7, R * 0.05)
+        h.addChild(hatNode)
+
+        // 蓬松奶油白毛绒帽檐（由几朵叠放的柔圆绒球拼出毛绒质感）
+        for k in -2...2 {
+            let puff = SKShapeNode(ellipseOf: CGSize(width: R * 0.48, height: R * 0.34))
+            puff.fillColor = creamFur
+            puff.strokeColor = furStroke
+            puff.lineWidth = max(0.5, R * 0.035)
+            puff.position = CGPoint(x: CGFloat(k) * R * 0.34, y: R * 0.76 + (k == 0 ? R * 0.04 : 0))
+            h.addChild(puff)
+        }
+        // 垂落白毛球
+        let pom = SKShapeNode(circleOfRadius: max(2.2, R * 0.28))
+        pom.fillColor = creamFur
+        pom.strokeColor = furStroke
+        pom.lineWidth = max(0.6, R * 0.04)
+        pom.position = CGPoint(x: R * 1.06, y: R * 1.18)
+        h.addChild(pom)
+
+        // 帽檐冬青叶 + 两颗小红果
+        let leaf = SKShapeNode(ellipseOf: CGSize(width: R * 0.34, height: R * 0.18))
+        leaf.fillColor = pineGreen; leaf.strokeColor = .clear
+        leaf.zRotation = 0.45
+        leaf.position = CGPoint(x: -R * 0.36, y: R * 0.92)
+        h.addChild(leaf)
+        for dx in [-R * 0.08, R * 0.07] as [CGFloat] {
+            let berry = SKShapeNode(circleOfRadius: max(1.1, R * 0.10))
+            berry.fillColor = crimson; berry.strokeColor = .clear
+            berry.position = CGPoint(x: -R * 0.24 + dx, y: R * 0.88)
+            h.addChild(berry)
+        }
 
         head.node.addChild(h)
         head.decor = h
         Stats.shared.addSnowman()
 
+        // 7. 胸前两颗暖甜糖果彩扣 + 俏皮小树枝手（挂小红浆果）
         let B = body.r
         let bd = SKNode()
         bd.zPosition = 0.5
-        for k in 0..<3 {
-            let btn = SKShapeNode(circleOfRadius: max(0.8, B * 0.07))
-            btn.fillColor = NSColor(calibratedWhite: 0.08, alpha: 1)
-            btn.strokeColor = .clear
-            btn.position = CGPoint(x: 0, y: B * (0.35 - 0.33 * CGFloat(k)))
+        let btnCols: [NSColor] = [
+            NSColor(calibratedRed: 0.95, green: 0.42, blue: 0.50, alpha: 1), // 粉红糖果扣
+            NSColor(calibratedRed: 0.98, green: 0.78, blue: 0.28, alpha: 1), // 暖金糖果扣
+        ]
+        for (k, bc) in btnCols.enumerated() {
+            let btn = SKShapeNode(circleOfRadius: max(1.4, B * 0.13))
+            btn.fillColor = bc
+            btn.strokeColor = NSColor(white: 1.0, alpha: 0.75)
+            btn.lineWidth = max(0.5, B * 0.03)
+            btn.position = CGPoint(x: 0, y: B * (0.24 - 0.42 * CGFloat(k)))
             bd.addChild(btn)
         }
-        let brown = NSColor(calibratedRed: 0.42, green: 0.28, blue: 0.16, alpha: 1)
+        let brown = NSColor(calibratedRed: 0.48, green: 0.30, blue: 0.17, alpha: 1)
         for sx in [-1.0, 1.0] as [CGFloat] {
             let arm = CGMutablePath()
-            arm.move(to: CGPoint(x: sx * B * 0.85, y: B * 0.15))
-            arm.addLine(to: CGPoint(x: sx * B * 1.75, y: B * 0.65))
-            arm.move(to: CGPoint(x: sx * B * 1.4, y: B * 0.45))
-            arm.addLine(to: CGPoint(x: sx * B * 1.55, y: B * 0.85))
+            arm.move(to: CGPoint(x: sx * B * 0.82, y: B * 0.14))
+            arm.addQuadCurve(to: CGPoint(x: sx * B * 1.68, y: B * 0.58), control: CGPoint(x: sx * B * 1.25, y: B * 0.22))
+            arm.move(to: CGPoint(x: sx * B * 1.32, y: B * 0.38))
+            arm.addLine(to: CGPoint(x: sx * B * 1.50, y: B * 0.74))
             let stick = SKShapeNode(path: arm)
             stick.strokeColor = brown
-            stick.lineWidth = max(1.2, B * 0.09)
+            stick.lineWidth = max(1.4, B * 0.10)
             stick.lineCap = .round
             bd.addChild(stick)
         }
@@ -1857,7 +1950,7 @@ final class SnowScene: SKScene {
         }
 
         // Top up flakes (max 14 per frame so switching to blizzard fills the sky quickly)
-        if snowfallEnabled {
+        if snowfallEnabled && Cfg.weatherMode == .snow {
             let deficit = min(14, Cfg.effectiveTargetFlakes - normal)
             if deficit > 0 { for _ in 0..<deficit { spawnFlake() } }
         }

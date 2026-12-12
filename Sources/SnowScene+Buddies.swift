@@ -34,12 +34,12 @@ extension SnowScene {
         let dockTop = dockPile?.topY ?? 0
         let dockL = dockPile?.minX ?? size.width * 0.24
         let dockW = dockPile?.width ?? size.width * 0.52
-        let prefersDock = (kind == .puppy || kind == .penguin || kind == .elf)
-        let side: CGFloat = (kind == .puppy || kind == .reindeer || (kind == .polarBear && nth % 2 == 0)) ? -1 : 1
+        let prefersDock = (kind == .puppy || kind == .penguin || kind == .elf || kind == .bunny)
+        let side: CGFloat = (kind == .puppy || kind == .reindeer || kind == .bunny || (kind == .polarBear && nth % 2 == 0)) ? -1 : 1
         let x: CGFloat
         let y: CGFloat
         if prefersDock {
-            let baseFrac: CGFloat = (kind == .puppy ? 0.20 : (kind == .elf ? 0.50 : 0.80))
+            let baseFrac: CGFloat = (kind == .puppy ? 0.18 : (kind == .elf ? 0.50 : (kind == .bunny ? 0.34 : 0.82)))
             let jitter = CGFloat(nth) * (kind == .penguin ? -0.10 : 0.10) + (animatePop ? rnd(-0.06, 0.06) : 0)
             let frac = max(0.08, min(0.92, baseFrac + jitter))
             x = dockL + dockW * frac
@@ -50,7 +50,7 @@ extension SnowScene {
             y = 0
         }
         let speedMap: [BuddyKind: CGFloat] = [
-            .puppy: 46, .penguin: 38, .reindeer: 48, .gingerbread: 44, .polarBear: 40, .elf: 52
+            .puppy: 56, .penguin: 54, .reindeer: 62, .gingerbread: 48, .polarBear: 42, .elf: 52, .bunny: 50, .crab: 42
         ]
         let spd = (speedMap[kind] ?? 44) + rnd(-4, 5)
         let dir: CGFloat = (nth % 2 == 0) ? (side < 0 ? 1 : -1) : (side < 0 ? -1 : 1)
@@ -111,11 +111,111 @@ extension SnowScene {
         setupBuddiesIfNeeded()
     }
 
-    /// 创建 4 位原创圣诞冬季卡通伙伴（完全原创矢量绘制，零版权侵权风险）
+    private static var customSpriteCache: [String: [SKTexture]] = [:]
+
+    private static func customFolder(for kind: BuddyKind) -> (folder: String, targetH: CGFloat, fps: TimeInterval)? {
+        switch kind {
+        case .puppy: return ("westie", 54, 0.082)
+        case .penguin: return ("silvercat", 53, 0.084)
+        case .reindeer: return ("reindeer", 60, 0.080)
+        case .gingerbread: return ("gingerbread", 56, 0.086)
+        case .polarBear: return ("snowman", 58, 0.12)
+        case .bunny: return ("bunny", 58, 0.082)
+        default: return nil
+        }
+    }
+
+    private static func loadCustomSpriteFrames(folder: String, sub: String) -> [SKTexture] {
+        let key = "\(folder)/\(sub)"
+        if let cached = customSpriteCache[key] { return cached }
+        let fm = FileManager.default
+        var dirs: [URL] = []
+        if let res = Bundle.main.resourceURL {
+            dirs.append(res.appendingPathComponent("BuddySprites").appendingPathComponent(folder).appendingPathComponent(sub))
+        }
+        if let exeDir = Bundle.main.executableURL?.deletingLastPathComponent() {
+            dirs.append(exeDir.appendingPathComponent("assets/buddies_sprites").appendingPathComponent(folder).appendingPathComponent(sub))
+        }
+        dirs.append(URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("assets/buddies_sprites").appendingPathComponent(folder).appendingPathComponent(sub))
+        dirs.append(URL(fileURLWithPath: "/Users/mian/Desktop/家里送来的/SnowTale/assets/buddies_sprites").appendingPathComponent(folder).appendingPathComponent(sub))
+
+        for dir in dirs {
+            if let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+                let pngs = files.filter { $0.pathExtension.lowercased() == "png" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+                if !pngs.isEmpty {
+                    let textures: [SKTexture] = pngs.compactMap { url in
+                        guard let img = NSImage(contentsOf: url) else { return nil }
+                        let tex = SKTexture(image: img)
+                        tex.filteringMode = .linear
+                        return tex
+                    }
+                    if !textures.isEmpty {
+                        customSpriteCache[key] = textures
+                        return textures
+                    }
+                }
+            }
+        }
+        return []
+    }
+
+    private static func applyCustomAnim(to sprite: SKSpriteNode, kind: BuddyKind, walking: Bool) {
+        guard let spec = customFolder(for: kind) else { return }
+        let modeKey = walking ? "walk" : "blink"
+        if sprite.userData?["animMode"] as? String == modeKey { return }
+        if sprite.userData == nil { sprite.userData = NSMutableDictionary() }
+        sprite.userData?["animMode"] = modeKey
+        sprite.removeAction(forKey: "walkAnim")
+
+        let walkFrames = loadCustomSpriteFrames(folder: spec.folder, sub: "walk")
+        if walking {
+            if walkFrames.count > 1 {
+                sprite.run(.repeatForever(.animate(with: walkFrames, timePerFrame: spec.fps, resize: false, restore: false)), withKey: "walkAnim")
+            } else if let first = walkFrames.first {
+                sprite.texture = first
+            }
+        } else {
+            let blinkFrames = loadCustomSpriteFrames(folder: spec.folder, sub: "blink")
+            if blinkFrames.count > 1 {
+                let rest = blinkFrames[0]
+                let seq = SKAction.sequence([
+                    .setTexture(rest),
+                    .wait(forDuration: 1.6, withRange: 1.2),
+                    .animate(with: blinkFrames, timePerFrame: 0.065, resize: false, restore: false),
+                    .setTexture(rest)
+                ])
+                sprite.run(.repeatForever(seq), withKey: "walkAnim")
+            } else if let first = walkFrames.first {
+                sprite.texture = first
+            }
+        }
+    }
+
+    /// 创建桌面冬季卡通伙伴（优先使用新版 5 位精绘序列帧素材：西高地/银渐层/彩灯幼鹿/姜饼人/雪人）
     func makeBuddyNode(kind: BuddyKind) -> (SKNode, SKNode, SKNode) {
+        if let spec = Self.customFolder(for: kind) {
+            let frames = Self.loadCustomSpriteFrames(folder: spec.folder, sub: "walk")
+            if let first = frames.first {
+                let root = SKNode()
+                let body = SKNode()
+                let pawF = SKNode()
+                root.addChild(body)
+                body.addChild(pawF)
+
+                let ratio = first.size().width / max(1, first.size().height)
+                let sprite = SKSpriteNode(texture: first, size: CGSize(width: spec.targetH * ratio, height: spec.targetH))
+                sprite.name = "customSprite"
+                sprite.anchorPoint = CGPoint(x: 0.5, y: 0.0)
+                sprite.position = CGPoint(x: 0, y: -1)
+                body.addChild(sprite)
+                Self.applyCustomAnim(to: sprite, kind: kind, walking: true)
+                return (root, body, pawF)
+            }
+        }
+
         let root = SKNode()
         let scaler = SKNode()
-        scaler.setScale(1.24)
+        scaler.setScale(kind == .crab ? 1.62 : 1.24)
         let body = SKNode()
         scaler.addChild(body)
         root.addChild(scaler)
@@ -129,257 +229,93 @@ extension SnowScene {
         }
 
         let pawF = SKNode()
-        let red = NSColor(calibratedRed: 0.88, green: 0.16, blue: 0.22, alpha: 1)
-        let green = NSColor(calibratedRed: 0.16, green: 0.62, blue: 0.34, alpha: 1)
-        let gold = NSColor(calibratedRed: 0.98, green: 0.80, blue: 0.26, alpha: 1)
-        let dark = NSColor(calibratedWhite: 0.12, alpha: 1)
-        let cheek = NSColor(calibratedRed: 1.0, green: 0.62, blue: 0.70, alpha: 0.74)
+        guard kind == .crab else { return (root, body, pawF) }
+        do {
+            // 专属 Claw 小螃蟹（Claude Code 经典暖陶土橙像素方块吉祥物 + 歪戴迷你圣诞帽）
+            let terracotta = NSColor(calibratedRed: 0.85, green: 0.47, blue: 0.34, alpha: 1) // #D97757
+            let shade = NSColor(calibratedRed: 0.72, green: 0.36, blue: 0.25, alpha: 1)
+            let dark = NSColor(calibratedRed: 0.11, green: 0.10, blue: 0.12, alpha: 1)
+            let white = NSColor(calibratedRed: 0.99, green: 0.99, blue: 1.0, alpha: 1)
+            let redHat = NSColor(calibratedRed: 0.88, green: 0.16, blue: 0.22, alpha: 1)
 
-        switch kind {
-        case .puppy:
-            let fur = NSColor(calibratedWhite: 0.98, alpha: 1)
-            let shade = NSColor(calibratedRed: 0.89, green: 0.92, blue: 0.97, alpha: 1)
-            let earWarm = NSColor(calibratedRed: 0.93, green: 0.81, blue: 0.68, alpha: 1)
-
-            let tail = SKNode()
-            tail.position = CGPoint(x: -11, y: 12); tail.zPosition = -0.5
-            let tailBall = shape(SKShapeNode(ellipseOf: CGSize(width: 9, height: 12)), shade, CGPoint(x: -2, y: 5))
-            tailBall.zRotation = 0.45
-            tail.addChild(tailBall); body.addChild(tail)
-            tail.run(.repeatForever(.sequence([.rotate(toAngle: 0.28, duration: 0.18), .rotate(toAngle: -0.22, duration: 0.18)])))
-
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 5)), shade, CGPoint(x: -6, y: 3), z: 0))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 5)), fur, CGPoint(x: 6, y: 3), z: 2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 22, height: 17)), fur, CGPoint(x: -1, y: 10), z: 1))
-
-            pawF.position = CGPoint(x: 7, y: 11); pawF.zPosition = 3
-            pawF.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 5.5)), fur, CGPoint(x: 3, y: -2)))
-            body.addChild(pawF)
-
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 17, height: 5), cornerRadius: 2.5), red, CGPoint(x: 2, y: 17), z: 3.5))
-            let scarfTail = shape(SKShapeNode(rectOf: CGSize(width: 4.5, height: 9), cornerRadius: 2), green, CGPoint(x: -4, y: 13), z: 3.6)
-            scarfTail.zRotation = 0.22; body.addChild(scarfTail)
-
-            let head = SKNode(); head.position = CGPoint(x: 3, y: 24); head.zPosition = 4; body.addChild(head)
-            for sx in [-1.0, 1.0] as [CGFloat] {
-                let ear = shape(SKShapeNode(ellipseOf: CGSize(width: 7.5, height: 11)), earWarm, CGPoint(x: sx * 10.5, y: 0), z: -0.2)
-                ear.zRotation = sx * -0.24; head.addChild(ear)
+            // 底部 4 条标志性整齐像素小短腿
+            for lx in [-7.5, -2.8, 2.8, 7.5] as [CGFloat] {
+                body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 2.8, height: 5.5), cornerRadius: 0.6), shade, CGPoint(x: lx, y: 2.8), z: 0.5))
             }
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 22, height: 19)), fur, .zero, z: 0))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.4), cheek, CGPoint(x: -3.5, y: -2.2), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.4), cheek, CGPoint(x: 8.5, y: -2.2), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), dark, CGPoint(x: 0.2, y: 1.5), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), dark, CGPoint(x: 6.8, y: 1.5), z: 1.5))
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 3.4, height: 2.4)), dark, CGPoint(x: 4.0, y: -0.6), z: 1.5))
-
-            let hatCone = CGMutablePath()
-            hatCone.move(to: CGPoint(x: -7, y: 8))
-            hatCone.addQuadCurve(to: CGPoint(x: -9, y: 20), control: CGPoint(x: -3, y: 19))
-            hatCone.addQuadCurve(to: CGPoint(x: 7, y: 8), control: CGPoint(x: 3, y: 16))
-            hatCone.closeSubpath()
-            head.addChild(shape(SKShapeNode(path: hatCone), red, .zero, z: 2))
-            head.addChild(shape(SKShapeNode(rectOf: CGSize(width: 17, height: 4.5), cornerRadius: 2.2), fur, CGPoint(x: 0, y: 8), z: 2.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 3.2), fur, CGPoint(x: -9.5, y: 20), z: 2.6))
-
-        case .penguin:
-            let navy = NSColor(calibratedRed: 0.14, green: 0.21, blue: 0.36, alpha: 1)
-            let white = NSColor(calibratedWhite: 0.99, alpha: 1)
-            let orange = NSColor(calibratedRed: 0.98, green: 0.58, blue: 0.14, alpha: 1)
-
-            // 橘色小脚丫 + 胖墩藏青企鹅身 + 奶白肚皮
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 4)), orange, CGPoint(x: -4, y: 2), z: 0))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 4)), orange, CGPoint(x: 6, y: 2), z: 2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 24, height: 26)), navy, CGPoint(x: 0, y: 15), z: 1))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 16, height: 18)), white, CGPoint(x: 2, y: 13), z: 1.5))
-
-            // 扇动小翅膀
-            pawF.position = CGPoint(x: 5, y: 15); pawF.zPosition = 3
-            let wing = shape(SKShapeNode(ellipseOf: CGSize(width: 7, height: 13)), navy, CGPoint(x: 5, y: -2))
-            wing.zRotation = -0.35
-            pawF.addChild(wing)
-            body.addChild(pawF)
-            pawF.run(.repeatForever(.sequence([.rotate(toAngle: 0.22, duration: 0.28), .rotate(toAngle: -0.14, duration: 0.28)])))
-
-            // 暖金红条纹围巾
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 19, height: 4.5), cornerRadius: 2.2), red, CGPoint(x: 1, y: 22), z: 3.4))
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 4.5, height: 8), cornerRadius: 1.8), gold, CGPoint(x: -4, y: 17), z: 3.5))
-
-            // 头部 + 可爱尖嘴 + 圣诞红耳罩
-            let head = SKNode(); head.position = CGPoint(x: 1, y: 29); head.zPosition = 4; body.addChild(head)
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 20, height: 18)), navy, .zero, z: 0))
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 15, height: 12)), white, CGPoint(x: 2.5, y: -1.5), z: 0.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.1), cheek, CGPoint(x: -1.5, y: -2.5), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.1), cheek, CGPoint(x: 7.5, y: -2.5), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.4), dark, CGPoint(x: 0.5, y: 1.0), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.4), dark, CGPoint(x: 6.5, y: 1.0), z: 1.5))
-            let beak = CGMutablePath()
-            beak.move(to: CGPoint(x: 5, y: -0.8)); beak.addLine(to: CGPoint(x: 11.5, y: -2.2)); beak.addLine(to: CGPoint(x: 5, y: -3.8)); beak.closeSubpath()
-            head.addChild(shape(SKShapeNode(path: beak), orange, .zero, z: 2))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 4.2), red, CGPoint(x: -9, y: 1), z: 2.2))
-
-        case .reindeer:
-            let caramel = NSColor(calibratedRed: 0.58, green: 0.34, blue: 0.18, alpha: 1)
-            let cream = NSColor(calibratedRed: 0.93, green: 0.82, blue: 0.66, alpha: 1)
-            let antler = NSColor(calibratedRed: 0.92, green: 0.78, blue: 0.42, alpha: 1)
-
-            // 小圆尾巴 + 四只小蹄
-            body.addChild(shape(SKShapeNode(circleOfRadius: 4.2), cream, CGPoint(x: -11, y: 13), z: -0.2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 6, height: 6.5)), dark, CGPoint(x: -6, y: 3), z: 0))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 6, height: 6.5)), dark, CGPoint(x: 6, y: 3), z: 2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 23, height: 17)), caramel, CGPoint(x: -1, y: 11), z: 1))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 13, height: 9)), cream, CGPoint(x: 1, y: 9), z: 1.3))
-
-            pawF.position = CGPoint(x: 7, y: 10); pawF.zPosition = 3
-            pawF.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 6.5, height: 5.5)), caramel, CGPoint(x: 3, y: -2)))
+            // 经典像素方块身子（略带圆角更萌）
+            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 20, height: 14), cornerRadius: 2.0), terracotta, CGPoint(x: 0, y: 12.2), z: 1.0))
+            // 左侧像素小横臂（配合右侧做举钳欢呼动画）
+            let armL = shape(SKShapeNode(rectOf: CGSize(width: 3.4, height: 4.4), cornerRadius: 0.7), terracotta, CGPoint(x: -11.4, y: 11.8), z: 1.2)
+            body.addChild(armL)
+            // 右侧挥动像素小横臂（挂在 pawF 上随走路轻摆，欢呼时高举）
+            pawF.position = CGPoint(x: 10.2, y: 11.8); pawF.zPosition = 2.0
+            pawF.addChild(shape(SKShapeNode(rectOf: CGSize(width: 3.6, height: 4.4), cornerRadius: 0.7), terracotta, CGPoint(x: 1.4, y: 0)))
             body.addChild(pawF)
 
-            // 绿项圈 + 金铃铛
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 15, height: 4), cornerRadius: 2), green, CGPoint(x: 2, y: 18), z: 3.4))
-            body.addChild(shape(SKShapeNode(circleOfRadius: 3.0), gold, CGPoint(x: 7, y: 15.5), z: 3.6))
+            // 标志性两颗黑亮像素方块小眼睛（自带可爱循环眨眼动作！）
+            let eyeL = shape(SKShapeNode(rectOf: CGSize(width: 2.6, height: 3.8), cornerRadius: 0.5), dark, CGPoint(x: -4.2, y: 13.4), z: 2.2)
+            let eyeR = shape(SKShapeNode(rectOf: CGSize(width: 2.6, height: 3.8), cornerRadius: 0.5), dark, CGPoint(x: 4.2, y: 13.4), z: 2.2)
+            body.addChild(eyeL)
+            body.addChild(eyeR)
 
-            // 头部 + 小分叉金鹿角 + 发光红鼻子
-            let head = SKNode(); head.position = CGPoint(x: 3, y: 25); head.zPosition = 4; body.addChild(head)
-            for sx in [-1.0, 1.0] as [CGFloat] {
-                let stem = shape(SKShapeNode(rectOf: CGSize(width: 2.8, height: 12), cornerRadius: 1.4), antler, CGPoint(x: sx * 5, y: 12), z: -0.2)
-                stem.zRotation = sx * -0.25; head.addChild(stem)
-                let br = shape(SKShapeNode(rectOf: CGSize(width: 2.2, height: 6), cornerRadius: 1.1), antler, CGPoint(x: sx * 7.5, y: 14), z: -0.2)
-                br.zRotation = sx * -0.8; head.addChild(br)
-            }
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 20, height: 18)), caramel, .zero, z: 0))
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 12, height: 9)), cream, CGPoint(x: 5, y: -3), z: 0.8))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), dark, CGPoint(x: 0.5, y: 2.0), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), dark, CGPoint(x: 6.8, y: 2.0), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 3.0), red, CGPoint(x: 9.5, y: -1.2), z: 2.2))
+            // 开心 `> <` 眯眼表情（还原经典萌版 Claw 眯眼表情！）
+            let sqLPath = CGMutablePath()
+            sqLPath.move(to: CGPoint(x: -6.0, y: 15.2))
+            sqLPath.addLine(to: CGPoint(x: -2.8, y: 13.4))
+            sqLPath.addLine(to: CGPoint(x: -6.0, y: 11.6))
+            let sqL = SKShapeNode(path: sqLPath)
+            sqL.strokeColor = dark; sqL.lineWidth = 1.9; sqL.lineCap = .round; sqL.lineJoin = .round; sqL.zPosition = 2.4; sqL.alpha = 0.0
+            body.addChild(sqL)
 
-        case .gingerbread:
-            let cookie = NSColor(calibratedRed: 0.72, green: 0.43, blue: 0.21, alpha: 1)
-            let icing = NSColor(calibratedWhite: 0.99, alpha: 1)
+            let sqRPath = CGMutablePath()
+            sqRPath.move(to: CGPoint(x: 6.0, y: 15.2))
+            sqRPath.addLine(to: CGPoint(x: 2.8, y: 13.4))
+            sqRPath.addLine(to: CGPoint(x: 6.0, y: 11.6))
+            let sqR = SKShapeNode(path: sqRPath)
+            sqR.strokeColor = dark; sqR.lineWidth = 1.9; sqR.lineCap = .round; sqR.lineJoin = .round; sqR.zPosition = 2.4; sqR.alpha = 0.0
+            body.addChild(sqR)
 
-            // 胖嘟嘟姜饼四肢 + 身体
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 7)), cookie, CGPoint(x: -5, y: 4), z: 0))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 7)), cookie, CGPoint(x: 5, y: 4), z: 2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 21, height: 19)), cookie, CGPoint(x: 0, y: 12), z: 1))
+            // 害羞暖粉小腮红（随表情柔和亮起）
+            let blushCol = NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.62, alpha: 0.75)
+            let blushL = shape(SKShapeNode(ellipseOf: CGSize(width: 3.4, height: 2.0)), blushCol, CGPoint(x: -6.8, y: 10.2), z: 2.1)
+            let blushR = shape(SKShapeNode(ellipseOf: CGSize(width: 3.4, height: 2.0)), blushCol, CGPoint(x: 6.8, y: 10.2), z: 2.1)
+            blushL.alpha = 0.0; blushR.alpha = 0.0
+            body.addChild(blushL); body.addChild(blushR)
 
-            // 糖果纽扣 + 绿色小领结
-            body.addChild(shape(SKShapeNode(circleOfRadius: 2.2), red, CGPoint(x: 2, y: 14), z: 2.2))
-            body.addChild(shape(SKShapeNode(circleOfRadius: 2.2), green, CGPoint(x: 2, y: 8.5), z: 2.2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 10, height: 5)), green, CGPoint(x: 2, y: 19), z: 3.3))
-            body.addChild(shape(SKShapeNode(circleOfRadius: 2.0), red, CGPoint(x: 2, y: 19), z: 3.4))
+            // 小螃蟹生动表情循环：日常豆豆眼轻眨 <-> 经典 `> <` 开心眯眼 + 害羞脸红 + 举钳欢呼 + 冒爱心（无嘴原版更萌）
+            let blinkSeq = SKAction.repeatForever(.sequence([
+                .wait(forDuration: 2.0, withRange: 1.0),
+                .scaleY(to: 0.16, duration: 0.07),
+                .scaleY(to: 1.0, duration: 0.09)
+            ]))
+            eyeL.run(blinkSeq); eyeR.run(blinkSeq)
 
-            pawF.position = CGPoint(x: 8, y: 13); pawF.zPosition = 3
-            pawF.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 5.5)), cookie, CGPoint(x: 3, y: 0)))
-            pawF.addChild(shape(SKShapeNode(rectOf: CGSize(width: 2.2, height: 5), cornerRadius: 1), icing, CGPoint(x: 4.5, y: 0), z: 1))
-            body.addChild(pawF)
-
-            // 姜饼圆脑袋 + 白糖霜发顶
-            let head = SKNode(); head.position = CGPoint(x: 1, y: 27); head.zPosition = 4; body.addChild(head)
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 20, height: 18)), cookie, .zero, z: 0))
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 14, height: 5)), icing, CGPoint(x: 0, y: 7.5), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.1), cheek, CGPoint(x: -2.5, y: -2), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.1), cheek, CGPoint(x: 7.5, y: -2), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), icing, CGPoint(x: 0, y: 1.5), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), icing, CGPoint(x: 6, y: 1.5), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 0.8), dark, CGPoint(x: 0.4, y: 1.5), z: 1.8))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 0.8), dark, CGPoint(x: 6.4, y: 1.5), z: 1.8))
-            let smile = CGMutablePath()
-            smile.move(to: CGPoint(x: 0, y: -3.2))
-            smile.addQuadCurve(to: CGPoint(x: 6.5, y: -3.2), control: CGPoint(x: 3.2, y: -6.2))
-            let sm = SKShapeNode(path: smile)
-            sm.strokeColor = icing; sm.lineWidth = 1.6; sm.lineCap = .round; sm.zPosition = 1.8
-            head.addChild(sm)
-
-        case .polarBear:
-            let fur = NSColor(calibratedRed: 0.98, green: 0.99, blue: 1.0, alpha: 1)
-            let shade = NSColor(calibratedRed: 0.85, green: 0.91, blue: 0.97, alpha: 1)
-
-            // 圆滚小尾巴 + 胖爪子 + 北极熊圆滚身材
-            body.addChild(shape(SKShapeNode(circleOfRadius: 4.5), shade, CGPoint(x: -11, y: 12), z: -0.4))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 9, height: 6.5)), shade, CGPoint(x: -6, y: 3.5), z: 0))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 9, height: 6.5)), fur, CGPoint(x: 6, y: 3.5), z: 2))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 24, height: 19)), fur, CGPoint(x: 0, y: 11), z: 1))
-
-            pawF.position = CGPoint(x: 8, y: 12); pawF.zPosition = 3
-            pawF.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 6)), fur, CGPoint(x: 3, y: -1)))
-            body.addChild(pawF)
-
-            // 圣诞正红围巾 + 金色小挂饰
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 19, height: 5), cornerRadius: 2.5), red, CGPoint(x: 1, y: 19), z: 3.4))
-            let bScarf = shape(SKShapeNode(rectOf: CGSize(width: 4.5, height: 9), cornerRadius: 2), red, CGPoint(x: -4, y: 14), z: 3.5)
-            bScarf.zRotation = 0.18; body.addChild(bScarf)
-
-            // 熊头 + 圆耳朵 + 粉腮 + 绿金条纹冬日针织帽
-            let head = SKNode(); head.position = CGPoint(x: 2, y: 26); head.zPosition = 4; body.addChild(head)
-            for sx in [-1.0, 1.0] as [CGFloat] {
-                head.addChild(shape(SKShapeNode(circleOfRadius: 4.2), fur, CGPoint(x: sx * 8.5, y: 7.5), z: -0.2))
-                head.addChild(shape(SKShapeNode(circleOfRadius: 2.2), shade, CGPoint(x: sx * 8.5, y: 7.5), z: -0.1))
-            }
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 22, height: 19)), fur, .zero, z: 0))
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 11, height: 8)), shade, CGPoint(x: 3.5, y: -2.2), z: 0.6))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.3), cheek, CGPoint(x: -3.2, y: -2.0), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.3), cheek, CGPoint(x: 8.5, y: -2.0), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), dark, CGPoint(x: 0.2, y: 1.6), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.5), dark, CGPoint(x: 6.8, y: 1.6), z: 1.5))
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 3.8, height: 2.8)), dark, CGPoint(x: 4.2, y: -0.8), z: 1.6))
-
-            let beanie = CGMutablePath()
-            beanie.move(to: CGPoint(x: -7, y: 7))
-            beanie.addQuadCurve(to: CGPoint(x: 7, y: 7), control: CGPoint(x: 0, y: 19))
-            beanie.closeSubpath()
-            head.addChild(shape(SKShapeNode(path: beanie), green, .zero, z: 2))
-            head.addChild(shape(SKShapeNode(rectOf: CGSize(width: 15, height: 3.8), cornerRadius: 1.8), gold, CGPoint(x: 0, y: 7.2), z: 2.2))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 3.2), fur, CGPoint(x: 0, y: 15.5), z: 2.4))
-
-        case .elf:
-            let skin = NSColor(calibratedRed: 0.99, green: 0.85, blue: 0.74, alpha: 1)
-            let boots = NSColor(calibratedRed: 0.36, green: 0.20, blue: 0.12, alpha: 1)
-
-            // 翘头圣诞鞋 + 森林绿斗篷衣 + 金扣黑腰带
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8, height: 4.5)), boots, CGPoint(x: -4.5, y: 2.5), z: 0))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 8.5, height: 4.5)), boots, CGPoint(x: 5.5, y: 2.5), z: 2))
-            let coat = CGMutablePath()
-            coat.move(to: CGPoint(x: -10, y: 5))
-            coat.addLine(to: CGPoint(x: -7, y: 20))
-            coat.addLine(to: CGPoint(x: 7, y: 20))
-            coat.addLine(to: CGPoint(x: 10, y: 5))
-            coat.closeSubpath()
-            body.addChild(shape(SKShapeNode(path: coat), green, .zero, z: 1))
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 17, height: 3.2), cornerRadius: 1), dark, CGPoint(x: 0, y: 11), z: 1.5))
-            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 4.5, height: 4.2), cornerRadius: 0.8), gold, CGPoint(x: 1.5, y: 11), z: 1.8))
-            body.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 18, height: 6)), red, CGPoint(x: 0, y: 19), z: 2.2))
-
-            // 戴红手套挥动的小手
-            pawF.position = CGPoint(x: 7, y: 15); pawF.zPosition = 3
-            pawF.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 7.5, height: 4.5)), green, CGPoint(x: 2, y: -1)))
-            pawF.addChild(shape(SKShapeNode(circleOfRadius: 2.6), red, CGPoint(x: 5.5, y: -1), z: 0.5))
-            body.addChild(pawF)
-
-            // 尖耳朵萌脸 + 弯曲小精灵圣诞帽 + 金铃铛
-            let head = SKNode(); head.position = CGPoint(x: 0.5, y: 27); head.zPosition = 4; body.addChild(head)
-            for sx in [-1.0, 1.0] as [CGFloat] {
-                let ear = CGMutablePath()
-                ear.move(to: CGPoint(x: sx * 7, y: -1)); ear.addLine(to: CGPoint(x: sx * 13.5, y: 3)); ear.addLine(to: CGPoint(x: sx * 7, y: 3.5)); ear.closeSubpath()
-                head.addChild(shape(SKShapeNode(path: ear), skin, .zero, z: -0.2))
-            }
-            head.addChild(shape(SKShapeNode(ellipseOf: CGSize(width: 18, height: 16.5)), skin, .zero, z: 0))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.0), cheek, CGPoint(x: -2.8, y: -2.0), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.0), cheek, CGPoint(x: 6.6, y: -2.0), z: 1))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.4), dark, CGPoint(x: -0.6, y: 1.2), z: 1.5))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 1.4), dark, CGPoint(x: 5.0, y: 1.2), z: 1.5))
-            let elfSmile = CGMutablePath()
-            elfSmile.move(to: CGPoint(x: 0, y: -2.8))
-            elfSmile.addQuadCurve(to: CGPoint(x: 5.0, y: -2.8), control: CGPoint(x: 2.5, y: -5.2))
-            let esm = SKShapeNode(path: elfSmile)
-            esm.strokeColor = dark; esm.lineWidth = 1.3; esm.lineCap = .round; esm.zPosition = 1.6
-            head.addChild(esm)
-
-            let eHat = CGMutablePath()
-            eHat.move(to: CGPoint(x: -8, y: 6))
-            eHat.addQuadCurve(to: CGPoint(x: -10, y: 19), control: CGPoint(x: -2, y: 18))
-            eHat.addQuadCurve(to: CGPoint(x: 8, y: 6), control: CGPoint(x: 4, y: 15))
-            eHat.closeSubpath()
-            head.addChild(shape(SKShapeNode(path: eHat), green, .zero, z: 2))
-            head.addChild(shape(SKShapeNode(rectOf: CGSize(width: 17, height: 4), cornerRadius: 2), red, CGPoint(x: 0, y: 6.5), z: 2.4))
-            head.addChild(shape(SKShapeNode(circleOfRadius: 2.7), gold, CGPoint(x: -10.5, y: 19), z: 2.6))
+            let cheerCycle = SKAction.repeatForever(.sequence([
+                .wait(forDuration: 2.2),
+                .run {
+                    // 切换成 `> <` 眯眼开心！
+                    eyeL.run(.sequence([.fadeAlpha(to: 0.0, duration: 0.08), .wait(forDuration: 1.8), .fadeAlpha(to: 1.0, duration: 0.1)]))
+                    eyeR.run(.sequence([.fadeAlpha(to: 0.0, duration: 0.08), .wait(forDuration: 1.8), .fadeAlpha(to: 1.0, duration: 0.1)]))
+                    sqL.run(.sequence([.fadeAlpha(to: 1.0, duration: 0.08), .wait(forDuration: 1.8), .fadeAlpha(to: 0.0, duration: 0.1)]))
+                    sqR.run(.sequence([.fadeAlpha(to: 1.0, duration: 0.08), .wait(forDuration: 1.8), .fadeAlpha(to: 0.0, duration: 0.1)]))
+                    blushL.run(.sequence([.fadeAlpha(to: 0.85, duration: 0.2), .wait(forDuration: 1.6), .fadeAlpha(to: 0.0, duration: 0.3)]))
+                    blushR.run(.sequence([.fadeAlpha(to: 0.85, duration: 0.2), .wait(forDuration: 1.6), .fadeAlpha(to: 0.0, duration: 0.3)]))
+                    armL.run(.sequence([.moveBy(x: 0, y: 3.2, duration: 0.14), .moveBy(x: 0, y: -2.0, duration: 0.14), .moveBy(x: 0, y: 3.0, duration: 0.14), .moveBy(x: 0, y: -4.2, duration: 0.16)]))
+                    pawF.run(.sequence([.moveBy(x: 0, y: 3.2, duration: 0.14), .moveBy(x: 0, y: -2.0, duration: 0.14), .moveBy(x: 0, y: 3.0, duration: 0.14), .moveBy(x: 0, y: -4.2, duration: 0.16)]))
+                    let em = SKLabelNode(text: Bool.random() ? "💛" : "✨")
+                    em.fontSize = 8.5; em.position = CGPoint(x: 0, y: 32); em.zPosition = 5.0
+                    body.addChild(em)
+                    em.run(.sequence([.group([.moveBy(x: 0, y: 12, duration: 0.85), .fadeOut(withDuration: 0.85)]), .removeFromParent()]))
+                },
+                .wait(forDuration: 2.6)
+            ]))
+            body.run(cheerCycle)
+            // 头顶歪戴迷你圣诞小红帽
+            let cHat = CGMutablePath()
+            cHat.move(to: CGPoint(x: -6.0, y: 19.0)); cHat.addLine(to: CGPoint(x: 1.5, y: 29.0)); cHat.addLine(to: CGPoint(x: 6.5, y: 19.0)); cHat.closeSubpath()
+            body.addChild(shape(SKShapeNode(path: cHat), redHat, .zero, z: 3.0))
+            body.addChild(shape(SKShapeNode(rectOf: CGSize(width: 13.5, height: 2.8), cornerRadius: 1.4), white, CGPoint(x: 0.2, y: 19.0), z: 3.2))
+            body.addChild(shape(SKShapeNode(circleOfRadius: 2.1), white, CGPoint(x: 1.5, y: 29.2), z: 3.4))
         }
 
         return (root, body, pawF)
@@ -449,39 +385,33 @@ extension SnowScene {
         }
     }
 
-    func spawnFireworkBurst(at center: CGPoint) {
-        let palette: [NSColor] = [
-            .systemRed,
-            NSColor(calibratedRed: 1.0, green: 0.84, blue: 0.26, alpha: 1),
-            NSColor(calibratedRed: 0.26, green: 0.88, blue: 0.54, alpha: 1),
-            NSColor(calibratedRed: 0.45, green: 0.84, blue: 1.0, alpha: 1),
-        ]
-        for i in 0..<18 {
-            let angle = (CGFloat(i) / 18.0) * .pi * 2 + rnd(-0.1, 0.1)
-            let dist = rnd(42, 76)
-            let col = palette[i % palette.count]
-            let spark = SKShapeNode(circleOfRadius: rnd(2.2, 3.8))
-            spark.fillColor = col; spark.strokeColor = .clear; spark.glowWidth = 2.0
-            spark.position = center; spark.zPosition = 14
-            world.addChild(spark)
-            let move = SKAction.moveBy(x: cos(angle) * dist, y: sin(angle) * dist + 10, duration: 0.65)
-            move.timingMode = .easeOut
-            spark.run(.sequence([.group([move, .fadeOut(withDuration: 0.65)]), .removeFromParent()]))
-        }
-    }
-
     func triggerBuddyReaction(_ b: SnowBuddy) {
         // 彩蛋：2 秒内连击 3 次触发「圣诞狂欢礼花 + 全员一起跳跃」
         if t - b.lastTapT < 2.0 { b.tapCount += 1 } else { b.tapCount = 1 }
         b.lastTapT = t
         if b.tapCount >= 3 {
             b.tapCount = 0
-            spawnFireworkBurst(at: CGPoint(x: b.x, y: b.y + 52))
+            spawnBurstParticles(at: CGPoint(x: b.x, y: b.y + 52), hearts: true)
             for peer in buddies {
                 if peer.vy <= 1 { peer.vy = 240; peer.falling = true }
                 spawnBurstParticles(at: CGPoint(x: peer.x, y: peer.y + 26), hearts: true)
             }
             return
+        }
+        if Cfg.interactivePetsEnabled {
+            let quips: [BuddyKind: [String]] = [
+                .puppy: ["汪！再摸摸头嘛 🐶", "主人今天辛苦啦 ✨"],
+                .penguin: ["滑溜溜~抱一下 🐧", "冷的话靠着我吧 ❄️"],
+                .reindeer: ["铃铛响啦叮当~ 🦌", "要坐我的雪橇吗？"],
+                .gingerbread: ["别咬我胳膊呀 🍪", "刚出炉还热乎着！"],
+                .polarBear: ["大白熊给你撑腰 🐻‍❄️", "好想吃冰激凌~"],
+                .elf: ["嘘，给你藏了礼物 🧝", "来玩捉迷藏呀！"],
+                .bunny: ["长耳朵摇摇~ 🐰", "塞你一颗草莓糖 🍓"],
+                .crab: ["横着走最潇洒！🦀", "大钳子给你鼓掌 👏"]
+            ]
+            if let q = quips[b.kind]?.randomElement() {
+                showSpeechBubble(q, at: CGPoint(x: b.x, y: b.y + 44), duration: 2.3)
+            }
         }
         b.reactionIndex = (b.reactionIndex + 1) % 3
         switch b.reactionIndex {
@@ -633,59 +563,29 @@ extension SnowScene {
         cannon.xScale = dir
         cannon.zPosition = 8.6
 
-        let red = NSColor(calibratedRed: 0.84, green: 0.14, blue: 0.18, alpha: 1)
-        let gold = NSColor(calibratedRed: 0.98, green: 0.80, blue: 0.28, alpha: 1)
-        let wood = NSColor(calibratedRed: 0.44, green: 0.25, blue: 0.12, alpha: 1)
+        guard let candyTex = SnowScene.loadFestiveTexture("candy_plow.png") else { return }
+        let targetH: CGFloat = 46
+        let ratio = candyTex.size().width / max(1, candyTex.size().height)
+        let candySp = SKSpriteNode(texture: candyTex, size: CGSize(width: targetH * ratio, height: targetH))
+        candySp.anchorPoint = CGPoint(x: 0.5, y: 0.0)
+        candySp.position = CGPoint(x: 4, y: -1)
+        candySp.zPosition = 1.0
+        cannon.addChild(candySp)
 
-        // 根据目标距离动态计算仰角 (0.34...0.70 rad)，确保炮口严格指向目标方向
-        let rawDx = max(60, abs(target.x - cannonPos.x))
-        let rawDy = target.y - (cannonPos.y + 16)
-        let aimAngle = max(0.34, min(0.70, atan2(rawDy + rawDx * 0.42, rawDx)))
-
-        let barrel = SKNode()
-        barrel.position = CGPoint(x: 0, y: 11)
-        barrel.zRotation = aimAngle
-        // 尾部金球炮尾钮（区分炮尾与炮口）
-        let cascabel = SKShapeNode(circleOfRadius: 3.4)
-        cascabel.position = CGPoint(x: -6.5, y: 0)
-        cascabel.fillColor = gold; cascabel.strokeColor = .clear
-        barrel.addChild(cascabel)
-        let tube = SKShapeNode(rectOf: CGSize(width: 24, height: 11), cornerRadius: 3.2)
-        tube.position = CGPoint(x: 7, y: 0)
-        tube.fillColor = red; tube.strokeColor = gold; tube.lineWidth = 1.4
-        barrel.addChild(tube)
-        let muzzle = SKShapeNode(rectOf: CGSize(width: 5, height: 14), cornerRadius: 2)
-        muzzle.position = CGPoint(x: 19.5, y: 0)
-        muzzle.fillColor = gold; muzzle.strokeColor = .clear
-        barrel.addChild(muzzle)
-        // 炮尾小引信火花
-        let fuse = SKShapeNode(circleOfRadius: 2.2)
-        fuse.position = CGPoint(x: -3, y: 7)
-        fuse.fillColor = NSColor(calibratedRed: 1.0, green: 0.92, blue: 0.42, alpha: 1)
-        fuse.strokeColor = .clear; fuse.glowWidth = 4
-        barrel.addChild(fuse)
-        cannon.addChild(barrel)
-
-        // 木轮车架 + 金色轮毂
-        let wheel = SKShapeNode(circleOfRadius: 7.5)
-        wheel.position = CGPoint(x: -1, y: 7.5)
-        wheel.fillColor = wood; wheel.strokeColor = gold; wheel.lineWidth = 1.8; wheel.zPosition = 2
-        cannon.addChild(wheel)
-        let hub = SKShapeNode(circleOfRadius: 2.5)
-        hub.position = wheel.position
-        hub.fillColor = gold; hub.strokeColor = .clear; hub.zPosition = 2.2
-        cannon.addChild(hub)
-
-        cannon.setScale(0.1)
+        // 保留 dir 朝向符号，绝不用 setScale / .scale(to:) 覆写 xScale 导致向左开炮变成从屁股发射！
+        cannon.xScale = dir * 0.1
+        cannon.yScale = 0.1
         world.addChild(cannon)
-        cannon.run(.sequence([.scale(to: 1.12, duration: 0.14), .scale(to: 1.0, duration: 0.10)]))
+        cannon.run(.sequence([
+            .group([.scaleX(to: dir * 1.12, duration: 0.14), .scaleY(to: 1.12, duration: 0.14)]),
+            .group([.scaleX(to: dir, duration: 0.10), .scaleY(to: 1.0, duration: 0.10)])
+        ]))
         spawnBurstParticles(at: CGPoint(x: cannonPos.x, y: cannonPos.y + 16), hearts: false)
 
         // 伙伴保持面向目标装填并后退看炮
         b.pawF.run(.sequence([.rotate(toAngle: 0.85, duration: 0.16), .rotate(toAngle: -0.25, duration: 0.16), .rotate(toAngle: 0, duration: 0.14)]))
 
-        let muzzlePt = CGPoint(x: cannonPos.x + dir * cos(aimAngle) * 22,
-                               y: cannonPos.y + 11 + sin(aimAngle) * 22)
+        let muzzlePt = CGPoint(x: cannonPos.x + dir * 28, y: cannonPos.y + 30)
 
         func emitSmokePuff() {
             let puff = SKShapeNode(circleOfRadius: rnd(3.2, 5.2))
@@ -706,8 +606,6 @@ extension SnowScene {
             .wait(forDuration: 0.50),
             .run { [weak self] in
                 guard let self = self else { return }
-                fuse.removeFromParent()
-                barrel.run(.sequence([.moveBy(x: -4.5, y: 0, duration: 0.06), .moveBy(x: 4.5, y: 0, duration: 0.16)]))
                 cannon.run(.sequence([.moveBy(x: -dir * 4.5, y: 0, duration: 0.07), .moveBy(x: dir * 4.5, y: 0, duration: 0.18)]))
                 self.spawnBurstParticles(at: muzzlePt, hearts: false)
                 for _ in 0..<8 {
@@ -741,7 +639,7 @@ extension SnowScene {
             .wait(forDuration: 0.65),
             .run { emitSmokePuff() },
             .wait(forDuration: 0.65),
-            .group([.scale(to: 0.1, duration: 0.24), .fadeOut(withDuration: 0.24)]),
+            .group([.scaleX(to: dir * 0.1, duration: 0.24), .scaleY(to: 0.1, duration: 0.24), .fadeOut(withDuration: 0.24)]),
             .removeFromParent()
         ]))
     }
@@ -877,57 +775,14 @@ extension SnowScene {
     func makeParachuteNode() -> SKNode {
         let root = SKNode()
         root.zPosition = -0.3
-
-        let red = NSColor(calibratedRed: 0.88, green: 0.16, blue: 0.22, alpha: 0.96)
-        let cream = NSColor(calibratedRed: 0.98, green: 0.96, blue: 0.92, alpha: 0.96)
-        let gold = NSColor(calibratedRed: 0.98, green: 0.82, blue: 0.30, alpha: 1)
-
-        // 四根伞绳连接到小人肩部
-        let cordP = CGMutablePath()
-        for cx in [-19.0, -7.5, 7.5, 19.0] as [CGFloat] {
-            cordP.move(to: CGPoint(x: 0, y: 18))
-            cordP.addLine(to: CGPoint(x: cx, y: 38))
+        if let pTex = SnowScene.loadFestiveTexture("parachute.png") {
+            let targetH: CGFloat = 58
+            let ratio = pTex.size().width / max(1, pTex.size().height)
+            let sp = SKSpriteNode(texture: pTex, size: CGSize(width: targetH * ratio, height: targetH))
+            sp.anchorPoint = CGPoint(x: 0.5, y: 0.0)
+            sp.position = CGPoint(x: 0, y: 24)
+            root.addChild(sp)
         }
-        let cords = SKShapeNode(path: cordP)
-        cords.strokeColor = NSColor(calibratedWhite: 0.96, alpha: 0.72)
-        cords.lineWidth = 1.0
-        root.addChild(cords)
-
-        // 伞盖弧面
-        let dome = CGMutablePath()
-        dome.move(to: CGPoint(x: -22, y: 38))
-        dome.addQuadCurve(to: CGPoint(x: 22, y: 38), control: CGPoint(x: 0, y: 66))
-        dome.addQuadCurve(to: CGPoint(x: 11, y: 38), control: CGPoint(x: 16.5, y: 41))
-        dome.addQuadCurve(to: CGPoint(x: 0, y: 38), control: CGPoint(x: 5.5, y: 41))
-        dome.addQuadCurve(to: CGPoint(x: -11, y: 38), control: CGPoint(x: -5.5, y: 41))
-        dome.addQuadCurve(to: CGPoint(x: -22, y: 38), control: CGPoint(x: -16.5, y: 41))
-        dome.closeSubpath()
-        let canopy = SKShapeNode(path: dome)
-        canopy.fillColor = red
-        canopy.strokeColor = gold
-        canopy.lineWidth = 1.2
-        canopy.zPosition = 0.5
-        root.addChild(canopy)
-
-        // 中间奶油白条纹拼接面
-        let stripeP = CGMutablePath()
-        stripeP.move(to: CGPoint(x: -8.5, y: 38.5))
-        stripeP.addQuadCurve(to: CGPoint(x: 8.5, y: 38.5), control: CGPoint(x: 0, y: 65))
-        stripeP.closeSubpath()
-        let stripe = SKShapeNode(path: stripeP)
-        stripe.fillColor = cream
-        stripe.strokeColor = .clear
-        stripe.zPosition = 0.8
-        root.addChild(stripe)
-
-        // 伞顶小金星点缀
-        let topGem = SKShapeNode(circleOfRadius: 2.6)
-        topGem.position = CGPoint(x: 0, y: 53)
-        topGem.fillColor = gold; topGem.strokeColor = .clear; topGem.zPosition = 1.0
-        root.addChild(topGem)
-
-        root.setScale(0.15)
-        root.run(.sequence([.scale(to: 1.08, duration: 0.14), .scale(to: 1.0, duration: 0.10)]))
         return root
     }
 
@@ -1109,9 +964,26 @@ extension SnowScene {
                     let targetVy: CGFloat = -72
                     b.vy += (targetVy - b.vy) * min(1, dt * 6.5)
                     b.vx += (Cfg.windBias * 44 - b.vx * 0.85) * dt
-                    let sway = sin(t * 3.1 + CGFloat(b.kind.rawValue)) * 0.14
-                    b.body.zRotation = sway
-                    b.parachuteNode?.zRotation = sway * 0.55
+                    if b.kind == .bunny {
+                        // 正面垂耳兔撑降落伞：保持端端正正不下斜，并自动切正面图！
+                        b.body.zRotation = 0
+                        b.parachuteNode?.zRotation = 0
+                        if let sp = b.body.childNode(withName: "customSprite") as? SKSpriteNode,
+                           let frontTex = SnowScene.loadFestiveTexture("bunny_front.png") {
+                            if sp.userData?["animMode"] as? String != "front" {
+                                if sp.userData == nil { sp.userData = NSMutableDictionary() }
+                                sp.userData?["animMode"] = "front"
+                                sp.removeAction(forKey: "walkAnim")
+                                sp.texture = frontTex
+                                let ratio = frontTex.size().width / max(1, frontTex.size().height)
+                                sp.size = CGSize(width: 58 * ratio, height: 58)
+                            }
+                        }
+                    } else {
+                        let sway = sin(t * 3.1 + CGFloat(b.kind.rawValue)) * 0.14
+                        b.body.zRotation = sway
+                        b.parachuteNode?.zRotation = sway * 0.55
+                    }
                 } else {
                     b.vy -= Cfg.gravity * dt
                     b.body.zRotation = max(-0.36, min(0.36, -b.vx * 0.00085))
@@ -1443,8 +1315,25 @@ extension SnowScene {
                 let phaseShift = CGFloat(b.kind.rawValue) * 1.4
                 let danceMul: CGFloat = HolidayPlayer.shared.isPlaying ? 1.45 : (rushingToGift ? 1.55 : 1.0)
                 let hopFreq: CGFloat = rushingToGift ? 16.5 : 10.5
-                b.body.position.y = abs(sin(t * hopFreq + phaseShift)) * 3.0 * danceMul
-                b.body.zRotation = sin(t * hopFreq + phaseShift) * 0.05 * danceMul
+                if let customSp = b.body.childNode(withName: "customSprite") as? SKSpriteNode {
+                    Self.applyCustomAnim(to: customSp, kind: b.kind, walking: true)
+                    customSp.isPaused = false
+                    if b.kind == .polarBear {
+                        // 毛绒雪人单张静图：柔和可爱的小蹦跳步态
+                        b.body.position.y = abs(sin(t * 7.5 + phaseShift)) * 2.4
+                        b.body.zRotation = sin(t * 7.5 + phaseShift) * 0.035
+                        customSp.speed = 1.0
+                    } else {
+                        // 序列帧行走角色：零多余拱身摇晃，按真实步幅锁死帧速不打滑
+                        b.body.position.y = 0
+                        b.body.zRotation = 0
+                        let idealSpeed: CGFloat = (b.kind == .reindeer ? 60 : (b.kind == .gingerbread ? 46 : 54))
+                        customSp.speed = max(0.70, min(1.45, b.speed / idealSpeed))
+                    }
+                } else {
+                    b.body.position.y = abs(sin(t * hopFreq + phaseShift)) * 3.0 * danceMul
+                    b.body.zRotation = sin(t * hopFreq + phaseShift) * 0.05 * danceMul
+                }
 
                 if let p = surf.pile, let c = p.col(at: b.x), p.h[c] > 4, Int(t * 60).isMultiple(of: 16) {
                     spawnClump(at: CGPoint(x: b.x - b.dir * 6, y: b.y + 3),
@@ -1463,21 +1352,38 @@ extension SnowScene {
                         b.snowmanCooldown = 34.0
                     } else {
                         b.action = .idle
-                        b.timer = rnd(1.0, 2.2)
+                        b.timer = rnd(1.5, 3.0)
                     }
                 }
             case .idle:
-                b.body.position.y = abs(sin(t * 3.2 + CGFloat(b.kind.rawValue))) * 1.0
-                b.body.zRotation = 0
+                if let customSp = b.body.childNode(withName: "customSprite") as? SKSpriteNode {
+                    b.body.position.y = 0
+                    b.body.zRotation = 0
+                    Self.applyCustomAnim(to: customSp, kind: b.kind, walking: false)
+                    customSp.isPaused = false
+                    customSp.speed = 1.0
+                } else {
+                    b.body.position.y = abs(sin(t * 3.2 + CGFloat(b.kind.rawValue))) * 1.0
+                    b.body.zRotation = 0
+                }
                 if b.timer <= 0 {
                     if Bool.random() { b.dir = -b.dir }
                     b.action = .stroll
-                    b.speed = rnd(36, 58)
+                    if b.body.childNode(withName: "customSprite") != nil {
+                        b.speed = (b.kind == .reindeer ? rnd(52, 68) : (b.kind == .gingerbread ? rnd(40, 52) : (b.kind == .polarBear ? rnd(36, 46) : rnd(48, 60))))
+                    } else {
+                        b.speed = rnd(36, 58)
+                    }
                     b.timer = rnd(2.5, 5.5)
                 }
             case .throwBall:
                 b.body.position.y = 0
                 b.body.zRotation = 0
+                if let customSp = b.body.childNode(withName: "customSprite") as? SKSpriteNode {
+                    Self.applyCustomAnim(to: customSp, kind: b.kind, walking: false)
+                    customSp.isPaused = false
+                    customSp.speed = 1.0
+                }
                 if b.timer > 0.45 && b.timer - dt <= 0.45 {
                     buddyTossSnowball(b, towardX: b.x + b.dir * rnd(100, 210))
                 }

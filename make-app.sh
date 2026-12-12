@@ -27,6 +27,14 @@ fi
 if [ -f "assets/screensaver_bg.jpg" ]; then
     cp -f "assets/screensaver_bg.jpg" "$APP/Contents/Resources/screensaver_bg.jpg"
 fi
+if [ -d "assets/buddies_sprites" ]; then
+    mkdir -p "$APP/Contents/Resources/BuddySprites"
+    cp -R assets/buddies_sprites/* "$APP/Contents/Resources/BuddySprites/"
+fi
+if [ -d "assets/custom_festive" ]; then
+    mkdir -p "$APP/Contents/Resources/CustomFestive"
+    cp -R assets/custom_festive/* "$APP/Contents/Resources/CustomFestive/"
+fi
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
