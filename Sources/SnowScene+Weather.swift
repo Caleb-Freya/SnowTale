@@ -1,7 +1,7 @@
 import Cocoa
 import SpriteKit
 
-// MARK: - 独立天气系统驱动（飘雪 / 细雨 + 自然轮换 + 小动物雨伞 + 积雪融化）
+// MARK: - 独立天气系统驱动（飘雪 / 细雨 + 自然轮换 + 积雪与雪人融化）
 
 extension SnowScene {
     func setupWeatherSystem() {
@@ -11,6 +11,7 @@ extension SnowScene {
             world.addChild(weather.rainRoot)
         }
         syncRainAmbience()
+        syncSnowmanBuddyVisibility()
     }
 
     func setWeatherMode(_ mode: WeatherMode, showNotice: Bool = false) {
@@ -19,10 +20,16 @@ extension SnowScene {
         weather.autoCycleAcc = 0
 
         syncRainAmbience()
-        syncBuddyUmbrellas()
+        syncSnowmanBuddyVisibility()
+
+        if mode == .rain {
+            // 切入细雨时清掉正在拖拽/滚的雪球，现有雪球与雪人随后平滑融化消失
+            dragBall = nil
+            activeBall = nil
+        }
 
         if showNotice && !hasFullscreenApp {
-            let msg = (mode == .snow) ? "❄️ 飘雪模式开启" : "🌧️ 细雨模式开启，小动物撑伞啦"
+            let msg = (mode == .snow) ? "❄️ 飘雪模式开启" : "🌧️ 细雨模式开启"
             showSpeechBubble(msg, at: CGPoint(x: size.width * 0.5, y: size.height - 76), duration: 2.2)
         }
         onWeatherModeChange?()
@@ -31,6 +38,14 @@ extension SnowScene {
     func syncRainAmbience() {
         let active = snowfallEnabled && !isPaused && Cfg.weatherMode == .rain
         RainAmbience.shared.sync(active: active, intensity: Cfg.intensityFraction)
+    }
+
+    /// 细雨模式隐藏毛绒雪人伙伴，切回飘雪恢复显示
+    func syncSnowmanBuddyVisibility() {
+        let hideSnowman = (Cfg.weatherMode == .rain) || hasFullscreenApp
+        for b in buddies where b.kind == .polarBear {
+            b.root.isHidden = hideSnowman
+        }
     }
 
     func stepWeatherSystem(_ dt: CGFloat) {
@@ -44,31 +59,45 @@ extension SnowScene {
             }
         }
 
-        // 2. 切入细雨时让已有积雪平滑融化变薄，切回飘雪再重新堆起
+        // 2. 切入细雨时：积雪与地面雪球/雪人一起平滑融化，雪人伙伴藏起
         if Cfg.weatherMode == .rain && !hasFullscreenApp {
-            stepMeltSnowPiles(dt)
+            stepMeltSnowPilesAndBalls(dt)
+            syncSnowmanBuddyVisibility()
         }
 
         // 3. 细雨系统（雨滴、窗口溅水花、檐角滴水、大雨柔和远雷）
         stepRainSystem(dt)
 
-        // 4. 小动物雨天迷你雨伞同步 + 偶发雨天小气泡
-        syncBuddyUmbrellas()
+        // 4. 偶发雨天小气泡（仅非雪人伙伴）
         if Cfg.weatherMode == .rain && !hasFullscreenApp && !buddies.isEmpty {
             weather.rainBubbleAcc -= dt
             if weather.rainBubbleAcc <= 0 {
                 weather.rainBubbleAcc = rnd(18, 32)
-                if let b = buddies.first(where: { !$0.falling && $0.wallSide == 0 }) {
-                    let lines = ["下雨啦，撑好小伞 ☂️", "听雨声好舒服呀 🌧️", "窗边在滴答滴答呢 💧"]
-                    showSpeechBubble(lines.randomElement()!, at: CGPoint(x: b.x, y: b.y + 66), duration: 2.3)
+                if let b = buddies.first(where: { $0.kind != .polarBear && !$0.falling && $0.wallSide == 0 }) {
+                    let lines = ["听雨声好舒服呀 🌧️", "窗边在滴答滴答呢 💧", "下雨啦，窝在桌边看雨 🌧️"]
+                    showSpeechBubble(lines.randomElement()!, at: CGPoint(x: b.x, y: b.y + 56), duration: 2.3)
                 }
             }
         }
     }
 
-    // MARK: - 积雪平滑融化
+    // MARK: - 积雪与雪球/雪人平滑融化
 
-    private func stepMeltSnowPiles(_ dt: CGFloat) {
+    private func stepMeltSnowPilesAndBalls(_ dt: CGFloat) {
+        // 现有雪球与三层雪人平滑缩小融化
+        for i in balls.indices.reversed() {
+            let b = balls[i]
+            b.r -= 14.0 * dt
+            if b.r <= 2.2 {
+                removeDecor(stackOf: b)
+                b.node.removeFromParent()
+                balls.remove(at: i)
+            } else {
+                b.node.alpha = max(0.15, min(1.0, b.r / 8.0))
+                b.layout()
+            }
+        }
+
         weather.meltAcc += dt
         guard weather.meltAcc >= 0.08 else { return }
         let stepDt = weather.meltAcc
@@ -305,43 +334,9 @@ extension SnowScene {
             .fadeAlpha(to: 0.12, duration: 0.05),
             .fadeOut(withDuration: 0.36),
         ]))
-        for b in buddies where !b.falling && b.wallSide == 0 && CGFloat.random(in: 0...1) < 0.35 {
+        for b in buddies where b.kind != .polarBear && !b.falling && b.wallSide == 0 && CGFloat.random(in: 0...1) < 0.35 {
             b.vy = 95
             b.falling = true
-        }
-    }
-
-    // MARK: - 小动物雨天自动撑起迷你绘本小雨伞
-
-    func syncBuddyUmbrellas() {
-        let shouldShow = (Cfg.weatherMode == .rain) && snowfallEnabled && !hasFullscreenApp
-        var aliveIDs = Set<ObjectIdentifier>()
-
-        for (idx, b) in buddies.enumerated() {
-            let id = ObjectIdentifier(b)
-            aliveIDs.insert(id)
-            let showForBuddy = shouldShow && !b.hasParachute && b.wallSide == 0 && b.ladderProgress < 0
-            if showForBuddy {
-                if let umb = weather.umbrellas[id] {
-                    umb.isHidden = false
-                    umb.zRotation = sin(t * 2.2 + CGFloat(idx)) * 0.05 + Cfg.windBias * 0.14
-                } else {
-                    let umb = WeatherHub.makeMiniUmbrellaNode(style: idx)
-                    umb.position = CGPoint(x: 2, y: 42)
-                    umb.setScale(0.1)
-                    b.body.addChild(umb)
-                    umb.run(.scale(to: 1.0, duration: 0.22))
-                    weather.umbrellas[id] = umb
-                }
-            } else if let umb = weather.umbrellas[id] {
-                umb.removeFromParent()
-                weather.umbrellas.removeValue(forKey: id)
-            }
-        }
-
-        for (id, umb) in weather.umbrellas where !aliveIDs.contains(id) {
-            umb.removeFromParent()
-            weather.umbrellas.removeValue(forKey: id)
         }
     }
 }

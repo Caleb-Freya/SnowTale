@@ -1929,7 +1929,7 @@ import UniformTypeIdentifiers
     }
 
     func buildSnowmanNow() {
-        guard !scene.isPaused else { return }
+        guard !scene.isPaused, Cfg.weatherMode == .snow else { return }
         scene.buildRandomSnowman()
         refreshStatsLabels()
     }

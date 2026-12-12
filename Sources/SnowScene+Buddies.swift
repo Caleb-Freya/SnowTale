@@ -1343,10 +1343,10 @@ extension SnowScene {
 
                 if b.timer <= 0 {
                     let roll = Double.random(in: 0...1)
-                    if roll < 0.30 && Cfg.snowballsEnabled {
+                    if roll < 0.30 && Cfg.snowballsEnabled && Cfg.weatherMode == .snow {
                         b.action = .throwBall
                         b.timer = 0.8
-                    } else if roll < 0.44 && Cfg.snowballsEnabled && b.snowmanCooldown <= 0 {
+                    } else if roll < 0.44 && Cfg.snowballsEnabled && Cfg.weatherMode == .snow && b.snowmanCooldown <= 0 {
                         b.action = .buildSnowman
                         b.timer = 1.0
                         b.snowmanCooldown = 34.0

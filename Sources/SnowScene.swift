@@ -551,7 +551,7 @@ final class SnowScene: SKScene {
         }
         updateMouseCapture()
         if !hasFullscreenApp {
-            if Cfg.snowballsEnabled {
+            if Cfg.snowballsEnabled && Cfg.weatherMode == .snow {
                 if let b = dragBall { stepDrag(b, dt) } else { updateRolling() }
             } else {
                 dragBall = nil
